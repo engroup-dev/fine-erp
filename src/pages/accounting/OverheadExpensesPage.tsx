@@ -48,7 +48,8 @@ export const OverheadExpensesPage: React.FC = () => {
   };
 
   // create form
-  const [category, setCategory] = useState<string>("EXP-UTIL");
+  // The code of the expense type picked from the lookup list; empty until one is picked.
+  const [category, setCategory] = useState<string>("");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().slice(0, 10));
@@ -77,6 +78,11 @@ export const OverheadExpensesPage: React.FC = () => {
   const submitExpense = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    // The server only files an expense under a type that exists in the list.
+    if (!expenseTypes.some((t) => t.code === category)) {
+      setError("اختر فئة المصروف من القائمة.");
+      return;
+    }
     createMutation.mutate(
       {
         category,
@@ -302,8 +308,8 @@ export const OverheadExpensesPage: React.FC = () => {
                   <label className="block text-xs font-semibold text-app-label-secondary mb-1">فئة المصروف</label>
                   <SearchableSelect<LookupEntry>
                     options={expenseTypes}
-                    value={expenseTypes.find((t) => t.code === category || t.name === category) ?? null}
-                    onChange={(t) => setCategory(t ? t.code : "other")}
+                    value={expenseTypes.find((t) => t.code === category) ?? null}
+                    onChange={(t) => setCategory(t ? t.code : "")}
                     getOptionId={(t) => t.id}
                     getOptionLabel={(t) => t.name}
                     getOptionSubLabel={(t) => t.code}
