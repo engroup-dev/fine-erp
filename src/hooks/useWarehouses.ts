@@ -22,6 +22,40 @@ export function useWarehouses() {
   });
 }
 
+/** A warehouse in a flat pick-list, labelled with its parent when it is a sub-warehouse. */
+export type WarehouseOption = Warehouse & {
+  /** "Parent / Child" for a sub-warehouse, the plain name otherwise. */
+  path: string;
+};
+
+/** GET /warehouses nests sub-warehouses under their parent; a picker needs them all in one list. */
+export function flattenWarehouses(tree: Warehouse[]): WarehouseOption[] {
+  return tree.flatMap((parent) => [
+    { ...parent, path: parent.name },
+    ...(parent.children ?? []).map((child) => ({ ...child, path: `${parent.name} / ${child.name}` })),
+  ]);
+}
+
+/**
+ * Every warehouse and sub-warehouse of one named unit, whatever unit is
+ * pinned in the navbar: the unit is sent as this request's own
+ * X-Operating-Unit-ID (the server checks the caller may see that unit). For a
+ * form that picks its own unit — a purchase order's — where the pinned-unit
+ * list from useWarehouses() would belong to the wrong unit.
+ */
+export function useUnitWarehouses(unitId?: string) {
+  return useQuery({
+    queryKey: ["warehouses", "unit", unitId],
+    queryFn: async () => {
+      const res = await apiClient.get<Warehouse[]>("/warehouses", {
+        headers: { "X-Operating-Unit-ID": unitId as string },
+      });
+      return flattenWarehouses(res.data);
+    },
+    enabled: Boolean(unitId),
+  });
+}
+
 /** Warehouses explicitly belonging to a specific operating unit. */
 export function useOperatingUnitWarehouses(unitId?: string) {
   return useQuery({

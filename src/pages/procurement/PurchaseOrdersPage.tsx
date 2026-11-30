@@ -52,7 +52,8 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { useOperatingUnits } from "../../hooks/usePartners";
 import { useInventoryItems } from "../../hooks/useInventory";
 import { useAccounts } from "../../hooks/useAccounting";
-import { useWarehouses, Warehouse } from "../../hooks/useWarehouses";
+import { useUnitWarehouses, useWarehouses, Warehouse, WarehouseOption } from "../../hooks/useWarehouses";
+import { useServerConfigStore } from "../../stores/serverConfigStore";
 import { InventoryItem } from "../../api/endpoints/inventory";
 import { type Account } from "../../api/endpoints/accounting";
 import { toast } from "../../stores/toastStore";
@@ -282,7 +283,9 @@ export const PurchaseOrdersPage: React.FC = () => {
   const [lineError, setLineError] = useState<Record<string, string>>({});
 
   // Create Form State
-  const [selectedUnitId, setSelectedUnitId] = useState("");
+  // A new order starts on the unit pinned in the navbar, if there is one.
+  const pinnedUnitId = useServerConfigStore((s) => s.operatingUnitId) ?? "";
+  const [selectedUnitId, setSelectedUnitId] = useState(pinnedUnitId);
   const [selectedSupplierId, setSelectedSupplierId] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [kind, setKind] = useState<"foreign" | "local">("local");
@@ -295,15 +298,13 @@ export const PurchaseOrdersPage: React.FC = () => {
   // order reaches its final accounting step. Optional on create (can be set
   // later on the foreign arriveAtWarehouse step), but recommended.
   const [destinationWarehouseId, setDestinationWarehouseId] = useState("");
-  // Warehouses filtered by the currently selected operating unit so the picker
-  // stays short. `warehouses` is loaded globally; we narrow on the fly.
-  const destinationWarehouseOptions = useMemo(
-    () =>
-      warehouses.filter(
-        (w) => !selectedUnitId || (w as Warehouse).operating_unit_id === selectedUnitId,
-      ),
-    [warehouses, selectedUnitId],
-  );
+  // The picker lists the warehouses (and sub-warehouses) of the unit the order
+  // is for — the same unit handleCreateOrder submits. They are fetched for
+  // that unit by name: `warehouses` above only holds the unit pinned in the
+  // navbar, so filtering it by another unit left the picker empty.
+  const orderUnitId = selectedUnitId || operatingUnits[0]?.id || "";
+  const { data: destinationWarehouseOptions = [], isLoading: isLoadingDestinationWarehouses } =
+    useUnitWarehouses(orderUnitId || undefined);
   const [itemTypeFilter, setItemTypeFilter] = useState<
     "raw_material" | "packaging" | "barrel" | "pallet"
   >("raw_material");
@@ -338,7 +339,7 @@ export const PurchaseOrdersPage: React.FC = () => {
   );
 
   const resetCreateForm = () => {
-    setSelectedUnitId("");
+    setSelectedUnitId(pinnedUnitId);
     setSelectedSupplierId("");
     setCurrency("USD");
     setKind("local");
@@ -895,7 +896,7 @@ export const PurchaseOrdersPage: React.FC = () => {
                     (اختياري — يُحدَّد هنا أو عند وصول الشحنة)
                   </span>
                 </label>
-                <SearchableSelect<Warehouse>
+                <SearchableSelect<WarehouseOption>
                   options={destinationWarehouseOptions}
                   value={
                     destinationWarehouseOptions.find(
@@ -904,9 +905,13 @@ export const PurchaseOrdersPage: React.FC = () => {
                   }
                   onChange={(w) => setDestinationWarehouseId(w ? w.id : "")}
                   getOptionId={(w) => w.id}
-                  getOptionLabel={(w) => w.name}
-                  getOptionSearchText={(w) => `${w.name} ${w.location_type ?? ""}`}
-                  placeholder="-- اختر المخزن الوجهة --"
+                  getOptionLabel={(w) => w.path}
+                  getOptionSearchText={(w) => `${w.path} ${w.location_type ?? ""}`}
+                  placeholder={
+                    isLoadingDestinationWarehouses
+                      ? "جارٍ تحميل مخازن الوحدة…"
+                      : "-- اختر المخزن الوجهة --"
+                  }
                 />
                 <p className="mt-1 text-[10px] text-app-label-tertiary leading-relaxed">
                   عند اكتمال أمر الشراء (مستلم ومدفوع) ستُضاف الأصناف تلقائياً إلى هذا المخزن.
