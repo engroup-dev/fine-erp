@@ -55,6 +55,12 @@ export const categoriesApi = {
   getCategory: (id: string) =>
     apiClient.get<ItemCategory>(`/item-categories/${id}`),
 
+  /** The code a new category under `parentId` (or at the root) would get if saved without one. */
+  getNextCode: (parentId?: string) =>
+    apiClient.get<{ code_segment: string; code: string }>("/item-categories/next-code", {
+      params: parentId ? { parent_id: parentId } : {},
+    }),
+
   createCategory: (data: Partial<ItemCategory>) =>
     apiClient.post<ItemCategory>("/item-categories", data),
 
