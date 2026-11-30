@@ -10,21 +10,29 @@ import {
 import { useInventoryItems } from "../../hooks/useInventory";
 import { useWarehouses } from "../../hooks/useWarehouses";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
-import { type InventoryItem } from "../../api/endpoints/inventory";
+import { type InventoryItem, UOM_LABELS } from "../../api/endpoints/inventory";
+import { transferUnitsFor } from "../../api/endpoints/warehouseTransfers";
 import type { Warehouse } from "../../types/entities";
 import { toast } from "../../stores/toastStore";
+import { formatNumber } from "../../lib/utils/format";
 
 interface DraftLine {
   key: string;
   inventoryItemId: string;
+  /** In `uom`. */
   quantity: string;
+  /** The unit the quantity is typed in; "" until an item is picked, then its stock unit by default. */
+  uom: string;
 }
 
 const newDraftLine = (): DraftLine => ({
   key: Math.random().toString(36).slice(2),
   inventoryItemId: "",
   quantity: "",
+  uom: "",
 });
+
+const uomLabel = (u?: string | null): string => (u ? UOM_LABELS[u] ?? u : "");
 
 const generateSuggestedNumber = (): string => {
   const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, "");
@@ -68,7 +76,9 @@ const WarehouseTransferFormPage: React.FC = () => {
         ? editingTransfer.lines.map((l) => ({
             key: l.id,
             inventoryItemId: l.inventory_item_id,
-            quantity: String(l.quantity),
+            // Reopen the line as it was typed; a line saved before units existed is in the stock unit.
+            quantity: String(l.uom_quantity ?? l.quantity),
+            uom: l.uom ?? l.inventory_item?.unit_of_measure ?? "",
           }))
         : [newDraftLine()],
     );
@@ -102,10 +112,17 @@ const WarehouseTransferFormPage: React.FC = () => {
       return;
     }
 
-    const linesPayload = validLines.map((l) => ({
-      inventory_item_id: l.inventoryItemId,
-      quantity: Number(l.quantity),
-    }));
+    const linesPayload = validLines.map((l) => {
+      // Send the unit the row is showing: a stale one (the item lost its
+      // container capacity since) falls back to the stock unit, as the select does.
+      const units = transferUnitsFor(inventoryItems.find((i) => i.id === l.inventoryItemId));
+      const uom = (units.find((u) => u.unit === l.uom) ?? units[0])?.unit;
+      return {
+        inventory_item_id: l.inventoryItemId,
+        quantity: Number(l.quantity),
+        ...(uom ? { uom } : {}),
+      };
+    });
 
     try {
       if (isEdit && id) {
@@ -258,13 +275,26 @@ const WarehouseTransferFormPage: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            {lines.map((line) => (
-              <div key={line.key} className="flex items-center gap-2">
+            {lines.map((line) => {
+              const lineItem = inventoryItems.find((i) => i.id === line.inventoryItemId) ?? null;
+              const units = transferUnitsFor(lineItem);
+              const lineUnit = units.find((u) => u.unit === line.uom) ?? units[0];
+              const typed = Number(line.quantity);
+              // Typed in the container unit: say how much stock that is.
+              const converted =
+                lineItem && lineUnit && lineUnit.factor !== 1 && typed > 0
+                  ? `= ${formatNumber(typed * lineUnit.factor, { maximumFractionDigits: 4 })} ${uomLabel(lineItem.unit_of_measure)}`
+                  : null;
+
+              return (
+              <div key={line.key}>
+              <div className="flex items-center gap-2">
                 <div className="flex-1">
                   <SearchableSelect<InventoryItem>
                     options={inventoryItems}
-                    value={inventoryItems.find((i) => i.id === line.inventoryItemId) ?? null}
-                    onChange={(i) => updateLine(line.key, { inventoryItemId: i ? i.id : "" })}
+                    value={lineItem}
+                    // A new item brings its own units: start again from its stock unit.
+                    onChange={(i) => updateLine(line.key, { inventoryItemId: i ? i.id : "", uom: i ? i.unit_of_measure : "" })}
                     getOptionId={(i) => i.id}
                     getOptionLabel={(i) => i.name}
                     getOptionSubLabel={(i) => i.code}
@@ -283,6 +313,21 @@ const WarehouseTransferFormPage: React.FC = () => {
                   onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
                   className="w-32 px-3 py-2 border rounded-xl bg-app-bg-primary text-xs text-app-label-primary border-app-separator focus:border-app-accent focus:outline-none font-mono"
                 />
+                <select
+                  aria-label="وحدة الصنف"
+                  title="وحدة الصنف"
+                  value={lineUnit?.unit ?? ""}
+                  disabled={!lineItem}
+                  onChange={(e) => updateLine(line.key, { uom: e.target.value })}
+                  className="w-28 px-2 py-2 border rounded-xl bg-app-bg-primary text-xs text-app-label-primary border-app-separator focus:border-app-accent focus:outline-none disabled:opacity-50"
+                >
+                  {!lineItem && <option value="">الوحدة</option>}
+                  {units.map((u) => (
+                    <option key={u.unit} value={u.unit}>
+                      {uomLabel(u.unit)}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   onClick={() => removeLine(line.key)}
@@ -293,7 +338,14 @@ const WarehouseTransferFormPage: React.FC = () => {
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
-            ))}
+              {converted && (
+                <p className="mt-1 text-[11px] text-app-label-tertiary font-mono" dir="ltr">
+                  {converted}
+                </p>
+              )}
+              </div>
+              );
+            })}
           </div>
 
           <button

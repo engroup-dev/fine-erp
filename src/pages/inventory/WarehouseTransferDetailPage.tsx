@@ -147,6 +147,12 @@ const WarehouseTransferDetailPage: React.FC = () => {
                 </td>
                 <td className="px-4 py-3 font-mono">
                   {formatNumber(line.quantity)} {line.inventory_item?.unit_of_measure}
+                  {/* Entered in another unit (e.g. barrels): show what was typed too. */}
+                  {line.uom && line.uom !== line.inventory_item?.unit_of_measure && line.uom_quantity != null && (
+                    <span className="ms-2 text-app-label-tertiary">
+                      ({formatNumber(line.uom_quantity)} {line.uom})
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}

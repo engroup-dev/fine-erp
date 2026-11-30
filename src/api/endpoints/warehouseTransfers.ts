@@ -7,8 +7,30 @@ export interface WarehouseTransferLine {
   id: string;
   warehouse_transfer_id: string;
   inventory_item_id: string;
+  /** Always in the item's stock unit — what actually moves. */
   quantity: number;
+  /** The unit the line was entered in (stock unit or container unit); absent on lines saved before units existed. */
+  uom?: string | null;
+  /** The amount as entered, in `uom`. */
+  uom_quantity?: number | null;
   inventory_item?: InventoryItem;
+}
+
+/**
+ * The units a quantity of this item may be entered in, each with how many
+ * stock units one is worth — mirrors InventoryItem::quantityUnits() on the
+ * server: the stock unit, plus the container unit when its capacity is known.
+ */
+export function transferUnitsFor(
+  item?: Pick<InventoryItem, "unit_of_measure" | "primary_uom" | "container_capacity"> | null,
+): { unit: string; factor: number }[] {
+  if (!item) return [];
+  const units = [{ unit: item.unit_of_measure, factor: 1 }];
+  const capacity = Number(item.container_capacity);
+  if (item.primary_uom && item.primary_uom !== item.unit_of_measure && capacity > 0) {
+    units.push({ unit: item.primary_uom, factor: capacity });
+  }
+  return units;
 }
 
 export interface WarehouseTransfer {
@@ -29,7 +51,10 @@ export interface WarehouseTransfer {
 
 export interface WarehouseTransferLineInput {
   inventory_item_id: string;
+  /** In `uom`; the server converts it to the item's stock unit. */
   quantity: number;
+  /** Omitted means the item's stock unit. */
+  uom?: string;
 }
 
 export interface WarehouseTransferPayload {
