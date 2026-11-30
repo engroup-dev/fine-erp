@@ -2,6 +2,31 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { inventoryApi, type InventoryItemPayload, type InventoryLookupResult } from "../api/endpoints/inventory";
 
+/**
+ * Every item matching the filter, for a form's item picker. The list endpoint
+ * is paged (15 a page by default, 100 at most), so a picker fed by
+ * useInventoryItems() could only ever offer its first page; this walks all the
+ * pages and returns them as one, in the same shape as a single page.
+ */
+export function useAllInventoryItems(
+  params?: { category_id?: string; item_type?: string; with_stock?: 1 },
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: ["inventoryItems", "all", params],
+    queryFn: async () => {
+      const perPage = 100;
+      const first = (await inventoryApi.getItems({ ...params, per_page: perPage, page: 1 })).data;
+      const data = [...first.data];
+      for (let page = 2; page <= first.last_page; page++) {
+        data.push(...(await inventoryApi.getItems({ ...params, per_page: perPage, page })).data.data);
+      }
+      return { ...first, data, current_page: 1, last_page: 1 };
+    },
+    enabled: options?.enabled ?? true,
+  });
+}
+
 export function useInventoryItems(
   params?: { category_id?: string; item_type?: string; search?: string; page?: number; per_page?: number; with_stock?: 1 },
   options?: { enabled?: boolean; keepPrevious?: boolean },

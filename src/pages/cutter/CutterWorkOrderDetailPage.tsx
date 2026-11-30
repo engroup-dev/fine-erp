@@ -8,7 +8,7 @@ import {
   useCutterOrder, useTransitionCutterOrder, useAddCutterLine, useAssignTemplate,
   useRecordWeighIn, useAvailableFoamBlocks, useAttachBlock, useDetachBlock,
 } from "../../hooks/useCutter";
-import { useInventoryItems } from "../../hooks/useInventory";
+import { useAllInventoryItems } from "../../hooks/useInventory";
 import { useWarehouses } from "../../hooks/useWarehouses";
 import {
   CUTTER_STATUS_ORDER, CUTTER_STATUS_LABEL, CUTTER_NEXT_STATUS,
@@ -30,8 +30,8 @@ export const CutterWorkOrderDetailPage: React.FC = () => {
   const navigate = useNavigate();
 
   const { data: order, isLoading } = useCutterOrder(orderId);
-  const { data: pieceItems } = useInventoryItems({ item_type: "cut_template_piece" });
-  const { data: fillItems } = useInventoryItems({ item_type: "byproduct_fill" });
+  const { data: pieceItems } = useAllInventoryItems({ item_type: "cut_template_piece" });
+  const { data: fillItems } = useAllInventoryItems({ item_type: "byproduct_fill" });
   const { data: warehouses } = useWarehouses();
   const { data: foamBlocksPage } = useAvailableFoamBlocks();
   const foamBlocks: AvailableFoamBlock[] = foamBlocksPage?.data ?? [];

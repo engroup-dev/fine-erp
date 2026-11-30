@@ -7,12 +7,11 @@ import {
   useCreateWarehouseTransfer,
   useUpdateWarehouseTransfer,
 } from "../../hooks/useWarehouseTransfers";
-import { useInventoryItems } from "../../hooks/useInventory";
-import { useWarehouses } from "../../hooks/useWarehouses";
+import { useAllInventoryItems } from "../../hooks/useInventory";
+import { flattenWarehouses, useWarehouses, type WarehouseOption } from "../../hooks/useWarehouses";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { type InventoryItem, UOM_LABELS } from "../../api/endpoints/inventory";
 import { transferUnitsFor } from "../../api/endpoints/warehouseTransfers";
-import type { Warehouse } from "../../types/entities";
 import { toast } from "../../stores/toastStore";
 import { formatNumber } from "../../lib/utils/format";
 
@@ -46,9 +45,11 @@ const WarehouseTransferFormPage: React.FC = () => {
   const navigate = useNavigate();
 
   const { data: editingTransfer, isLoading: isLoadingTransfer } = useWarehouseTransfer(id);
-  const { data: itemsPage } = useInventoryItems();
+  const { data: itemsPage } = useAllInventoryItems();
   const inventoryItems = itemsPage?.data ?? [];
-  const { data: warehouses } = useWarehouses();
+  // Sub-warehouses are transfer endpoints too: list them under their parent.
+  const { data: warehouseTree } = useWarehouses();
+  const warehouses = useMemo(() => flattenWarehouses(warehouseTree ?? []), [warehouseTree]);
   const createMutation = useCreateWarehouseTransfer();
   const updateMutation = useUpdateWarehouseTransfer();
 
@@ -85,7 +86,7 @@ const WarehouseTransferFormPage: React.FC = () => {
   }, [isEdit, editingTransfer, navigate]);
 
   const destinationOptions = useMemo(
-    () => (warehouses ?? []).filter((w) => w.id !== fromWarehouseId),
+    () => warehouses.filter((w) => w.id !== fromWarehouseId),
     [warehouses, fromWarehouseId],
   );
 
@@ -226,27 +227,27 @@ const WarehouseTransferFormPage: React.FC = () => {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-app-label-secondary uppercase mb-1">من مخزن</label>
-            <SearchableSelect<Warehouse>
-              options={warehouses ?? []}
-              value={warehouses?.find((w) => w.id === fromWarehouseId) ?? null}
+            <SearchableSelect<WarehouseOption>
+              options={warehouses}
+              value={warehouses.find((w) => w.id === fromWarehouseId) ?? null}
               onChange={(w) => {
                 setFromWarehouseId(w ? w.id : "");
                 if (w && w.id === toWarehouseId) setToWarehouseId("");
               }}
               getOptionId={(w) => w.id}
-              getOptionLabel={(w) => w.name}
+              getOptionLabel={(w) => w.path}
               placeholder="المخزن المصدر…"
               required
             />
           </div>
           <div>
             <label className="block text-xs font-semibold text-app-label-secondary uppercase mb-1">إلى مخزن</label>
-            <SearchableSelect<Warehouse>
+            <SearchableSelect<WarehouseOption>
               options={destinationOptions}
-              value={warehouses?.find((w) => w.id === toWarehouseId) ?? null}
+              value={warehouses.find((w) => w.id === toWarehouseId) ?? null}
               onChange={(w) => setToWarehouseId(w ? w.id : "")}
               getOptionId={(w) => w.id}
-              getOptionLabel={(w) => w.name}
+              getOptionLabel={(w) => w.path}
               placeholder="المخزن الوجهة…"
               required
             />

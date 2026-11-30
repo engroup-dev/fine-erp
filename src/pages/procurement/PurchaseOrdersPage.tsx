@@ -50,7 +50,7 @@ import {
 } from "../../hooks/useProcurement";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useOperatingUnits } from "../../hooks/usePartners";
-import { useInventoryItems } from "../../hooks/useInventory";
+import { useAllInventoryItems } from "../../hooks/useInventory";
 import { useAccounts } from "../../hooks/useAccounting";
 import { useUnitWarehouses, useWarehouses, Warehouse, WarehouseOption } from "../../hooks/useWarehouses";
 import { useServerConfigStore } from "../../stores/serverConfigStore";
@@ -324,7 +324,7 @@ export const PurchaseOrdersPage: React.FC = () => {
     }
   }, [kind]);
 
-  const { data: inventoryItemsPage } = useInventoryItems({
+  const { data: inventoryItemsPage } = useAllInventoryItems({
     item_type: itemTypeFilter,
   });
   const inventoryItems: InventoryItem[] = inventoryItemsPage?.data ?? [];

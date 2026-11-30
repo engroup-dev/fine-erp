@@ -7,7 +7,7 @@ import {
   useRegisterBlocks,
   useTransitionBatch,
 } from "../../hooks/useProduction";
-import { useInventoryItems, useUpdateStockLot } from "../../hooks/useInventory";
+import { useAllInventoryItems, useUpdateStockLot } from "../../hooks/useInventory";
 import { useWarehouses } from "../../hooks/useWarehouses";
 import {
   BlockGroupInput,
@@ -102,8 +102,8 @@ export const BatchBlocksPage: React.FC = () => {
 
   const { data: batch, isLoading: batchLoading } = useProductionBatch(batchId);
   const { data: blocks, isLoading: blocksLoading } = useBatchBlocks(batchId);
-  const { data: itemData } = useInventoryItems({ item_type: "foam_block" });
-  const { data: scrapItems } = useInventoryItems({ item_type: "byproduct_fill" });
+  const { data: itemData } = useAllInventoryItems({ item_type: "foam_block" });
+  const { data: scrapItems } = useAllInventoryItems({ item_type: "byproduct_fill" });
   const { data: warehouses } = useWarehouses();
   const registerMutation = useRegisterBlocks();
   const transitionMutation = useTransitionBatch();
