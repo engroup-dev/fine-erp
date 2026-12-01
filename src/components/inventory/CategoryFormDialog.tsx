@@ -9,7 +9,7 @@ import {
   DialogBody,
   DialogFooter,
 } from "../ui/Dialog";
-import { useCreateItemCategory, useUpdateItemCategory } from "../../hooks/useCategories";
+import { useCreateItemCategory, useNextCategoryCode, useUpdateItemCategory } from "../../hooks/useCategories";
 import { InventoryItemType, ItemCategory } from "../../api/endpoints/categories";
 import { toast } from "../../stores/toastStore";
 
@@ -70,6 +70,10 @@ export const CategoryFormDialog: React.FC<CategoryFormDialogProps> = ({
     setError(null);
   }, [open, category]);
 
+  // A new category left without a code is numbered by the server; this shows
+  // which number that will be. Editing keeps the code the category already has.
+  const { data: nextCode } = useNextCategoryCode(parentId, open && !isEdit);
+
   const previewParentCode = parentCode ?? "";
   const previewCode = `${previewParentCode}${codeSegment.trim()}`;
 
@@ -80,14 +84,16 @@ export const CategoryFormDialog: React.FC<CategoryFormDialogProps> = ({
     setError(null);
 
     const trimmedSegment = codeSegment.trim();
-    if (parentChildCodeLength && trimmedSegment.length !== parentChildCodeLength) {
+    // Empty on a new category means "number it for me"; only a typed code is checked.
+    const autoNumber = !isEdit && trimmedSegment === "";
+    if (!autoNumber && parentChildCodeLength && trimmedSegment.length !== parentChildCodeLength) {
       setError(`رمز الفئة يجب أن يتكون من ${parentChildCodeLength} خانة بالضبط (مثال: ${"0".repeat(parentChildCodeLength - 1)}1).`);
       return;
     }
 
     const payload = {
       name: name.trim(),
-      code_segment: trimmedSegment,
+      ...(autoNumber ? {} : { code_segment: trimmedSegment }),
       item_type: itemType || undefined,
       child_code_length: Number(childCodeLength) || 2,
       description: description.trim() || undefined,
@@ -162,8 +168,12 @@ export const CategoryFormDialog: React.FC<CategoryFormDialogProps> = ({
               </label>
               <input
                 type="text"
-                required
-                placeholder={parentChildCodeLength ? "0".repeat(parentChildCodeLength - 1) + "1" : "مثال: 01"}
+                required={isEdit}
+                placeholder={
+                  isEdit
+                    ? parentChildCodeLength ? "0".repeat(parentChildCodeLength - 1) + "1" : "مثال: 01"
+                    : nextCode ? `تلقائي: ${nextCode.code_segment}` : "تلقائي"
+                }
                 value={codeSegment}
                 onChange={(e) => setCodeSegment(e.target.value)}
                 maxLength={parentChildCodeLength}
@@ -171,8 +181,18 @@ export const CategoryFormDialog: React.FC<CategoryFormDialogProps> = ({
                 dir="ltr"
               />
               <p className="text-[11px] text-app-label-tertiary mt-1">
-                يُدخل مرة واحدة فقط. الرمز الكامل يُبنى تلقائياً من رمز الفئة الأب + هذا الرمز.
-                {parentChildCodeLength && (
+                {isEdit
+                  ? "الرمز الكامل يُبنى تلقائياً من رمز الفئة الأب + هذا الرمز."
+                  : "اتركه فارغاً ليُرقَّم تلقائياً، أو أدخل رمزاً بنفسك. الرمز الكامل يُبنى من رمز الفئة الأب + هذا الرمز."}
+                {!isEdit && !codeSegment.trim() && nextCode && (
+                  <>
+                    {" "}الرمز الكامل سيكون:{" "}
+                    <span className="font-mono font-bold text-app-accent" dir="ltr">
+                      {nextCode.code}
+                    </span>
+                  </>
+                )}
+                {parentChildCodeLength && (isEdit || codeSegment.trim()) && (
                   <>
                     {" "}يجب أن يتكون من{" "}
                     <span className="font-bold text-app-label-secondary">{parentChildCodeLength}</span>

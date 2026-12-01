@@ -80,6 +80,22 @@ export function useItemCategory(id?: string) {
   });
 }
 
+/**
+ * Preview of the code the server will give a new category when the form
+ * leaves the code empty. Never cached: the next free code moves with every
+ * category created, here or on another machine.
+ */
+export function useNextCategoryCode(parentId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["itemCategories", "nextCode", parentId ?? null],
+    queryFn: async () => (await categoriesApi.getNextCode(parentId)).data,
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
 export function useCreateItemCategory() {
   const queryClient = useQueryClient();
   return useMutation({

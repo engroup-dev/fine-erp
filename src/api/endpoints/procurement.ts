@@ -36,6 +36,17 @@ export const getSuppliers = async (operating_unit_id?: string, all?: boolean): P
   return response.data.data;
 };
 
+/**
+ * The suppliers of one named unit, whatever unit is pinned in the navbar: the
+ * unit is sent as this request's own X-Operating-Unit-ID.
+ */
+export const getUnitSuppliers = async (unitId: string): Promise<Supplier[]> => {
+  const response = await apiClient.get<{ data: Supplier[] }>("/suppliers", {
+    headers: { "X-Operating-Unit-ID": unitId },
+  });
+  return response.data.data;
+};
+
 export const createSupplier = async (payload: CreateSupplierPayload): Promise<Supplier> => {
   const response = await apiClient.post<{ data: Supplier }>("/suppliers", payload);
   return response.data.data;
@@ -273,7 +284,7 @@ export const createFxRate = async (payload: CreateFxRatePayload): Promise<FxRate
 
 // Payable settlements (2100 AP / 2210 payroll deductions / 2300 landed cost clearing)
 export interface PayableOutstanding {
-  account_code: "21" | "221" | "23";
+  account_code: "21" | "221" | "223" | "225" | "226" | "23";
   outstanding: number;
 }
 

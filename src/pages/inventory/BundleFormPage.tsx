@@ -7,7 +7,7 @@ import {
   useCreateBundle,
   useUpdateBundle,
 } from "../../hooks/useBundles";
-import { useInventoryItems } from "../../hooks/useInventory";
+import { useAllInventoryItems } from "../../hooks/useInventory";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import {
   Field,
@@ -43,7 +43,7 @@ const BundleFormPage: React.FC = () => {
   const navigate = useNavigate();
 
   const { data: editingBundle, isLoading: isLoadingBundle } = useBundle(id);
-  const { data: itemsPage } = useInventoryItems();
+  const { data: itemsPage } = useAllInventoryItems();
   const inventoryItems = itemsPage?.data ?? [];
   const createMutation = useCreateBundle();
   const updateMutation = useUpdateBundle();

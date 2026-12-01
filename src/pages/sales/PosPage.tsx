@@ -18,6 +18,9 @@ import { PosShiftsHistory } from "../../components/pos/PosShiftsHistory";
 import { isDrawerConfigured, usePrintSettingsStore } from "../../stores/printSettingsStore";
 import { canOpenCashDrawer, canSellAtPos, isDesktopPrintingAvailable, kickDrawer } from "../../lib/printing";
 import { toast } from "../../stores/toastStore";
+import { useIsCompanyWide } from "../../hooks/useAccounting";
+import { useServerConfigStore } from "../../stores/serverConfigStore";
+import { PosUnitPicker } from "../../components/pos/PosUnitPicker";
 
 const MANAGER_ROLES = ["owner", "admin", "store-manager", "unit_manager", "manager", "accounting-manager"];
 
@@ -67,6 +70,12 @@ export const PosPage: React.FC = () => {
     isLoading: isShiftLoading,
     isUnitLoading,
   } = useActivePosShift();
+  // A company-wide user on "كل الوحدات" has no selling unit, and the server
+  // refuses a sale without one — ask for it before the sale form is shown.
+  const isCompanyWide = useIsCompanyWide();
+  const pinnedUnitId = useServerConfigStore((s) => s.operatingUnitId);
+  const needsSellingUnit = isCompanyWide && !pinnedUnitId;
+
   const activeShift = ownShift ?? otherShifts.find((s) => s.id === joinedShiftId) ?? null;
   const isOwnShift = Boolean(ownShift);
 
@@ -212,7 +221,8 @@ export const PosPage: React.FC = () => {
         ))}
       </div>
 
-      {activeTab === "new" && (
+      {activeTab === "new" && needsSellingUnit && <PosUnitPicker />}
+      {activeTab === "new" && !needsSellingUnit && (
         <NewSalePanel
           loadedQuotation={loadedQuotation}
           onQuotationDone={() => setLoadedQuotation(null)}

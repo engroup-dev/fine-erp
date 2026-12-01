@@ -13,7 +13,7 @@ import {
 } from "../../components/ui/Dialog";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { formatNumber } from "../../lib/utils/format";
-import { useInventoryItems } from "../../hooks/useInventory";
+import { useAllInventoryItems } from "../../hooks/useInventory";
 import { useUpdatePurchaseOrder } from "../../hooks/useProcurement";
 import { apiErrorPayload } from "../../api/endpoints/production";
 import { toast } from "../../stores/toastStore";
@@ -42,7 +42,7 @@ export const EditPurchaseOrderItemsModal: React.FC<EditPurchaseOrderItemsModalPr
     "raw_material" | "packaging" | "barrel" | "pallet"
   >("raw_material");
 
-  const { data: inventoryItemsPage } = useInventoryItems({
+  const { data: inventoryItemsPage } = useAllInventoryItems({
     item_type: itemTypeFilter,
   });
   const inventoryItems: InventoryItem[] = inventoryItemsPage?.data ?? [];

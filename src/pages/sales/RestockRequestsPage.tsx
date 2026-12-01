@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Truck, Plus, AlertTriangle, Trash2, Check, X, PackageCheck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useRestockRequests, useCreateRestock, useRestockAction } from "../../hooks/useSales";
-import { useInventoryItems } from "../../hooks/useInventory";
+import { useAllInventoryItems } from "../../hooks/useInventory";
 import { getOperatingUnits } from "../../api/endpoints/operatingUnits";
 import { apiErrorMessage } from "../../api/endpoints/production";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
@@ -51,7 +51,7 @@ export const RestockRequestsPage: React.FC = () => {
   const navigate = useNavigate();
 
   const { data: requests, isLoading } = useRestockRequests();
-  const { data: items } = useInventoryItems({});
+  const { data: items } = useAllInventoryItems({});
   const { data: units } = useQuery({ queryKey: ["operatingUnits"], queryFn: () => getOperatingUnits() });
   const createMutation = useCreateRestock();
 
