@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getSuppliers,
+  getUnitSuppliers,
   createSupplier,
   updateSupplier,
   mergeSupplier,
@@ -39,6 +40,18 @@ export function useSuppliers(operatingUnitId?: string) {
   return useQuery({
     queryKey: ["suppliers", operatingUnitId],
     queryFn: () => getSuppliers(operatingUnitId),
+  });
+}
+
+/**
+ * Suppliers of the unit a form is working for — a purchase order picks its own
+ * unit, so the pinned-unit list from useSuppliers() would be the wrong one.
+ */
+export function useUnitSuppliers(unitId?: string) {
+  return useQuery({
+    queryKey: ["suppliers", "unit", unitId],
+    queryFn: () => getUnitSuppliers(unitId as string),
+    enabled: Boolean(unitId),
   });
 }
 

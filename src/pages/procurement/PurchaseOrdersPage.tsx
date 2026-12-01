@@ -39,7 +39,7 @@ import {
 } from "../../api/endpoints/procurement";
 import {
   usePurchaseOrders,
-  useSuppliers,
+  useUnitSuppliers,
   useCreatePurchaseOrder,
   useTransitionPurchaseOrder,
   useLandedCostLines,
@@ -52,7 +52,7 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { useOperatingUnits } from "../../hooks/usePartners";
 import { useAllInventoryItems } from "../../hooks/useInventory";
 import { useAccounts } from "../../hooks/useAccounting";
-import { useUnitWarehouses, useWarehouses, Warehouse, WarehouseOption } from "../../hooks/useWarehouses";
+import { useUnitWarehouses, WarehouseOption } from "../../hooks/useWarehouses";
 import { useServerConfigStore } from "../../stores/serverConfigStore";
 import { InventoryItem } from "../../api/endpoints/inventory";
 import { type Account } from "../../api/endpoints/accounting";
@@ -99,7 +99,6 @@ export const PurchaseOrdersPage: React.FC = () => {
     kind: market === "all" ? undefined : market,
     per_page: 100,
   });
-  const { data: suppliers = [] } = useSuppliers();
   const { data: operatingUnits = [] } = useOperatingUnits();
   const { data: currencies = [] } = useReferenceLookups("currencies", { isActive: true });
 
@@ -273,7 +272,10 @@ export const PurchaseOrdersPage: React.FC = () => {
     );
   };
 
-  const { data: warehouses = [] } = useWarehouses();
+  // The arrival and receiving pickers list the warehouses (and sub-warehouses)
+  // of the unit the open order belongs to. With "all units" in the navbar the
+  // plain list holds every unit's warehouses, and never the sub-warehouses.
+  const { data: warehouses = [] } = useUnitWarehouses(selectedOrder?.operating_unit_id);
 
   // Landed Cost Form State
   const [costType, setCostType] = useState<LandedCostType>("freight");
@@ -305,6 +307,8 @@ export const PurchaseOrdersPage: React.FC = () => {
   const orderUnitId = selectedUnitId || operatingUnits[0]?.id || "";
   const { data: destinationWarehouseOptions = [], isLoading: isLoadingDestinationWarehouses } =
     useUnitWarehouses(orderUnitId || undefined);
+  // Suppliers belong to a unit too, so the picker follows the order's unit.
+  const { data: suppliers = [] } = useUnitSuppliers(orderUnitId || undefined);
   const [itemTypeFilter, setItemTypeFilter] = useState<
     "raw_material" | "packaging" | "barrel" | "pallet"
   >("raw_material");
@@ -842,11 +846,12 @@ export const PurchaseOrdersPage: React.FC = () => {
                     onChange={(u) => {
                       const next = u ? u.id : "";
                       setSelectedUnitId(next);
-                      // Reset the destination warehouse when the operating
-                      // unit changes — the previously-picked warehouse may
-                      // belong to a different unit.
+                      // Reset the destination warehouse and the supplier when
+                      // the operating unit changes — the ones picked before
+                      // may belong to a different unit.
                       if (next !== selectedUnitId) {
                         setDestinationWarehouseId("");
+                        setSelectedSupplierId("");
                       }
                     }}
                     getOptionId={(u) => u.id}
@@ -1803,14 +1808,14 @@ export const PurchaseOrdersPage: React.FC = () => {
                   <p className="text-xs text-app-label-secondary">
                     اختر المخزن الذي وصلت إليه الشحنة فعليًا
                   </p>
-                  <SearchableSelect<Warehouse>
+                  <SearchableSelect<WarehouseOption>
                     options={warehouses}
                     value={
                       warehouses.find((w) => w.id === arrivedWarehouseId) ?? null
                     }
                     onChange={(w) => setArrivedWarehouseId(w ? w.id : "")}
                     getOptionId={(w) => w.id}
-                    getOptionLabel={(w) => w.name}
+                    getOptionLabel={(w) => w.path}
                     placeholder="اختر المخزن..."
                     required
                   />
@@ -1834,14 +1839,14 @@ export const PurchaseOrdersPage: React.FC = () => {
                       {selectedOrder.arrived_warehouse?.name ?? "المخزن"}
                     </span>
                   </p>
-                  <SearchableSelect<Warehouse>
+                  <SearchableSelect<WarehouseOption>
                     options={warehouses}
                     value={
                       warehouses.find((w) => w.id === warehouseId) ?? null
                     }
                     onChange={(w) => setWarehouseId(w ? w.id : "")}
                     getOptionId={(w) => w.id}
-                    getOptionLabel={(w) => w.name}
+                    getOptionLabel={(w) => w.path}
                     placeholder="اختر المخزن..."
                     required
                   />
@@ -1863,14 +1868,14 @@ export const PurchaseOrdersPage: React.FC = () => {
                   <p className="text-xs text-app-label-secondary">
                     فحص واستلام البضاعة بالكامل في المخزن
                   </p>
-                  <SearchableSelect<Warehouse>
+                  <SearchableSelect<WarehouseOption>
                     options={warehouses}
                     value={
                       warehouses.find((w) => w.id === warehouseId) ?? null
                     }
                     onChange={(w) => setWarehouseId(w ? w.id : "")}
                     getOptionId={(w) => w.id}
-                    getOptionLabel={(w) => w.name}
+                    getOptionLabel={(w) => w.path}
                     placeholder="اختر المخزن..."
                     required
                   />

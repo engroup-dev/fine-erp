@@ -18,6 +18,7 @@ import { usePayablesSettlementsColumns } from "../../components/table-columns/pa
 const ACCOUNT_LABEL: Record<string, string> = {
   "21": "الذمم الدائنة (مشتريات آجلة)",
   "221": "الموردين",
+  "223": "مصروفات مستحقة الدفع (مصروفات آجلة)",
   "225": "استقطاعات الرواتب المستحقة",
   "23": "تكاليف الاستيراد المعلقة (جمارك وشحن)",
 };
