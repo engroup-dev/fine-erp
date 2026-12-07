@@ -33,6 +33,7 @@ const MODULE_LABEL: Record<string, string> = {
   foam: "مصنع الإسفنج",
   cutting: "القص",
   furniture: "الأثاث",
+  manufacturing_invoices: "فواتير التصنيع",
   sales: "المبيعات ونقطة البيع",
   accounting: "المحاسبة",
   hr: "الموارد البشرية والرواتب",

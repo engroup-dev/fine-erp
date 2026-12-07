@@ -27,7 +27,7 @@ const filterClass =
 export const AssemblyOrdersPage: React.FC = () => {
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
-  const canCreate = hasPermission("create-furniture");
+  const canCreate = hasPermission("create-manufacturing-invoices|create-furniture");
 
   const [status, setStatus] = useState<"" | AssemblyOrderStatus>("");
   const [search, setSearch] = useState("");
@@ -49,7 +49,7 @@ export const AssemblyOrdersPage: React.FC = () => {
     () => [
       {
         id: "number",
-        header: "رقم الأمر",
+        header: "رقم الفاتورة",
         meta: { exportValue: (o) => o.number, className: "font-mono font-bold text-app-accent" },
         cell: ({ row }) => row.original.number,
       },
@@ -62,11 +62,22 @@ export const AssemblyOrdersPage: React.FC = () => {
       {
         id: "finished_item",
         header: "المنتج",
-        meta: { exportValue: (o) => [o.finished_item?.code, o.finished_item?.name, o.bundle ? `من الحزمة: ${o.bundle.name}` : null].filter(Boolean).join(" — ") },
+        meta: {
+          exportValue: (o) =>
+            [
+              ...(o.outputs?.length ? o.outputs.map((p) => `${p.inventory_item?.code ?? ""} ${p.inventory_item?.name ?? ""}`.trim()) : [o.finished_item?.name]),
+              o.bundle ? `من الحزمة: ${o.bundle.name}` : null,
+            ]
+              .filter(Boolean)
+              .join(" — "),
+        },
         enableSorting: false,
         cell: ({ row }) => (
           <div>
-            <div className="text-xs text-app-label-primary">{row.original.finished_item?.name ?? "—"}</div>
+            <div className="text-xs text-app-label-primary">
+              {row.original.finished_item?.name ?? "—"}
+              {(row.original.outputs?.length ?? 0) > 1 ? ` + ${formatInteger((row.original.outputs?.length ?? 1) - 1)} منتج` : ""}
+            </div>
             <div className="text-[10px] font-mono text-app-label-tertiary">
               {row.original.finished_item?.code}
               {row.original.bundle ? ` · من الحزمة: ${row.original.bundle.name}` : ""}
@@ -83,7 +94,7 @@ export const AssemblyOrdersPage: React.FC = () => {
       },
       {
         id: "lines_count",
-        header: "المكونات",
+        header: "المواد",
         enableSorting: false,
         meta: { exportValue: (o) => o.lines_count ?? 0, align: "center", className: "font-mono text-app-label-secondary" },
         cell: ({ row }) => formatInteger(row.original.lines_count ?? 0),
@@ -150,19 +161,19 @@ export const AssemblyOrdersPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-app-label-primary flex items-center gap-2">
             <Sofa className="w-7 h-7 text-app-accent" />
-            أوامر تجميع الأثاث
+            فواتير التصنيع
           </h1>
           <p className="text-xs text-app-label-secondary mt-1">
-            أمر التجميع يبني منتج أثاث تاماً من لوتات المكونات، من قالب حزمة أو يدوياً. المسودة لا تحجز شيئاً؛ عند الإتمام تُستهلك المكونات ويدخل لوت المنتج التام بمجموع تكلفتها الفعلية.
+            فاتورة التصنيع تصرف المواد من مخازنها وتُدخل المنتجات مخازنها. المسودة لا تحجز شيئاً؛ عند الإتمام تُحسب تكلفة المنتجات من أسعار المواد والأجور.
           </p>
         </div>
 
         {canCreate && (
           <button
-            onClick={() => navigate("/furniture/assembly/new")}
+            onClick={() => navigate("/manufacturing-invoices/new")}
             className="flex items-center gap-2 rounded-xl bg-app-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 transition-all active:scale-95"
           >
-            <Plus className="w-4 h-4" /> أمر تجميع جديد
+            <Plus className="w-4 h-4" /> فاتورة تصنيع جديدة
           </button>
         )}
       </div>
@@ -176,7 +187,7 @@ export const AssemblyOrdersPage: React.FC = () => {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="رقم الأمر…"
+            placeholder="رقم الفاتورة…"
             className={`${filterClass} ps-9 font-mono`}
           />
         </div>
@@ -225,15 +236,15 @@ export const AssemblyOrdersPage: React.FC = () => {
       <DataTable table={table}>
         <DataTable.Content
           isLoading={isLoading}
-          emptyMessage="لا توجد أوامر تجميع بعد."
+          emptyMessage="لا توجد فواتير تصنيع بعد."
           emptyIcon={Sofa}
-          onRowClick={(o: AssemblyOrderListItem) => navigate(`/furniture/assembly/${o.id}`)}
+          onRowClick={(o: AssemblyOrderListItem) => navigate(`/manufacturing-invoices/${o.id}`)}
         />
       </DataTable>
 
       {lastPage > 1 && (
         <div className="flex items-center justify-between text-xs px-2">
-          <span className="text-app-label-secondary font-mono">إجمالي الأوامر: {formatInteger(data?.total ?? 0)}</span>
+          <span className="text-app-label-secondary font-mono">إجمالي الفواتير: {formatInteger(data?.total ?? 0)}</span>
           <div className="flex items-center gap-2">
             <button
               type="button"

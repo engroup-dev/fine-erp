@@ -4,10 +4,11 @@ import type { ApiErrorPayload } from "./production";
 import { formatNumber } from "../../lib/utils/format";
 
 /**
- * W4-07 (decision #12): furniture assembly orders (ASM-). A draft reserves
- * nothing; completing it consumes the component lots and produces the
- * finished-goods lot (FG-) at the summed actual cost (DR 1134 / CR each
- * component lot's account). Completion and cancellation are terminal.
+ * Manufacturing invoices (assembly orders, ASM-). A draft reserves nothing;
+ * completing it consumes the material lots and produces the product lots (FG-).
+ * The invoice costs the entered material prices (actual lot cost where none was
+ * entered) plus labour, split over the products; any difference from actual
+ * cost goes to account 52. Completion and cancellation are terminal.
  */
 export type AssemblyOrderStatus = "draft" | "completed" | "cancelled";
 
@@ -70,6 +71,34 @@ export interface AssemblyOrderLine {
   stock_lot: AssemblyLotRef | null;
   /** quantity × unit_cost, null until completion. */
   total_cost: number | null;
+  /** The source warehouse; null on a draft line open to any warehouse of the unit. */
+  warehouse_id?: string | null;
+  warehouse?: NamedRef | null;
+  /** The entered price per stock unit; null costs the line at actual. */
+  unit_price?: Decimal | null;
+  /** What the line adds to the invoice: quantity × (entered price, else actual cost). */
+  priced_total?: number | null;
+  /** Set when the quantity was entered in a container unit. */
+  uom?: string | null;
+  uom_quantity?: Decimal | null;
+}
+
+export interface AssemblyOrderOutput {
+  id: string;
+  inventory_item_id: string;
+  warehouse_id: string;
+  quantity: Decimal;
+  length_m: Decimal | null;
+  width_m: Decimal | null;
+  height_m: Decimal | null;
+  /** Null when the cost is split by quantity. */
+  cost_percent: Decimal | null;
+  total_cost: Decimal | null;
+  unit_cost: Decimal | null;
+  position: number;
+  inventory_item: AssemblyItemRef | null;
+  warehouse?: NamedRef | null;
+  lots?: AssemblyLotRef[];
 }
 
 /** A row of GET /assembly-orders (index). */
@@ -99,6 +128,8 @@ export interface AssemblyOrderListItem {
   finished_stock_lot?: { id: string; lot_number: string } | null;
   created_by?: NamedRef | null;
   completed_by?: NamedRef | null;
+  /** Every product; finished_item / quantity / output_warehouse mirror the first. */
+  outputs?: AssemblyOrderOutput[];
 }
 
 /** GET /assembly-orders/{id} and every mutation response (AssemblyOrderService::present). */
@@ -117,7 +148,13 @@ export interface AssemblyOrder extends AssemblyOrderListItem {
     /** A draft's labour so far; a completed order's labour as costed into the product. */
     labor_cost?: number | null;
     materials_cost?: number | null;
+    materials_actual_cost?: number | null;
+    /** Entered prices minus actual cost, posted to 52. */
+    variance?: number | null;
+    /** A draft's materials, once every line has a price. */
+    estimated_materials_cost?: number | null;
   };
+  outputs: AssemblyOrderOutput[];
 }
 
 export interface AssemblyLaborLog {
@@ -157,12 +194,23 @@ export interface AssemblyOrderLineInput {
   length_m?: number | null;
   width_m?: number | null;
   height_m?: number | null;
+  warehouse_id?: string | null;
+  unit_price?: number | null;
+  uom?: string | null;
+}
+
+export interface AssemblyOrderOutputInput {
+  inventory_item_id: string;
+  quantity: number;
+  warehouse_id: string;
+  cost_percent?: number | null;
+  length_m?: number | null;
+  width_m?: number | null;
+  height_m?: number | null;
 }
 
 export interface CreateAssemblyOrderPayload {
-  finished_item_id: string;
-  quantity: number;
-  output_warehouse_id: string;
+  outputs: AssemblyOrderOutputInput[];
   bundle_id?: string | null;
   notes?: string | null;
   /** Required without a bundle; with one, omitted lines are filled from its items × quantity. */
@@ -196,21 +244,28 @@ export const assemblyOrdersApi = {
 /** Assembly order refusals (AssemblyOrderService and the ledger it posts to) in the user's language. */
 export const ASSEMBLY_ERROR_MESSAGE: Record<string, string> = {
   ...LEDGER_ERROR_MESSAGE,
-  ASSEMBLY_NOT_FINISHED_GOOD: "المنتج المختار ليس منتج أثاث تاماً — أمر التجميع ينتج أصناف «منتج أثاث تام» فقط.",
-  ASSEMBLY_ITEM_DELETED: "حُذف المنتج النهائي لهذا الأمر، فلا يمكن تجميعه — ألغِ الأمر.",
-  ASSEMBLY_NO_COMPONENTS: "أمر التجميع يحتاج مكوّناً واحداً على الأقل.",
-  ASSEMBLY_NOT_DRAFT: "تُسجَّل ساعات العمل على أمر التجميع وهو مسودة فقط.",
-  ASSEMBLY_COMPONENT_IS_PRODUCT: "لا يكون المنتج مكوّناً لنفسه — احذف سطر المنتج من المكونات.",
-  ASSEMBLY_LOT_REJECTED: "أحد اللوتات المختارة لم يعد مخزوناً متاحاً لهذا المكوّن في مخازن الوحدة (ربما استُهلك أو حُجز، أو من تشغيلة إنتاج غير مغلقة) — اختر لوتاً آخر أو اتركه للاختيار التلقائي.",
-  ASSEMBLY_LOT_SIZE_MISMATCH: "مقاس اللوت المختار لا يطابق مقاس المكوّن.",
-  ASSEMBLY_STATUS_INVALID: "هذا الإجراء غير متاح لحالة الأمر الحالية — أعد تحميل الصفحة.",
-  INSUFFICIENT_STOCK: "المخزون المتاح في مخازن الوحدة لا يغطي مكونات الأمر — لم يُستهلك شيء.",
+  ASSEMBLY_OUTPUT_NOT_ALLOWED: "لا يُنتَج هذا الصنف بفاتورة تصنيع: بلوكات الإسفنج تأتي من تشغيلات الإسفنج، وأصناف العبوات تُستلم من إدخال المخزون.",
+  ASSEMBLY_OUTPUT_SIZE_REQUIRED: "أحد المنتجات قطعة بمقاس — أدخل طوله وعرضه وارتفاعه.",
+  ASSEMBLY_DUPLICATE_OUTPUT: "المنتج نفسه مكرر — اجمع كميته في سطر واحد.",
+  ASSEMBLY_COST_PERCENT_REQUIRED: "المنتجات بوحدات قياس مختلفة — أدخل نسبة التكلفة لكل منتج.",
+  ASSEMBLY_COST_PERCENT_INVALID: "نسب التكلفة يجب أن تُعطى لكل المنتجات ومجموعها 100.",
+  ASSEMBLY_CROSS_UNIT: "كل مخازن الفاتورة يجب أن تتبع الوحدة التشغيلية نفسها.",
+  ASSEMBLY_BUNDLE_SINGLE_OUTPUT: "قالب الحزمة يصلح لفاتورة بمنتج واحد فقط.",
+  ASSEMBLY_UOM_INVALID: "وحدة القياس المختارة لا تصلح لهذه المادة.",
+  ASSEMBLY_ITEM_DELETED: "حُذف أحد منتجات هذه الفاتورة، فلا يمكن اعتمادها — ألغِها.",
+  ASSEMBLY_NO_COMPONENTS: "فاتورة التصنيع تحتاج مادة واحدة على الأقل.",
+  ASSEMBLY_NOT_DRAFT: "تُسجَّل ساعات العمل على فاتورة التصنيع وهي مسودة فقط.",
+  ASSEMBLY_COMPONENT_IS_PRODUCT: "لا يكون المنتج مادة لنفسه — احذف سطر المنتج من المواد.",
+  ASSEMBLY_LOT_REJECTED: "أحد اللوتات المختارة لم يعد مخزوناً متاحاً لهذه المادة في المخزن المحدد (ربما استُهلك أو حُجز، أو من تشغيلة إنتاج غير مغلقة) — اختر لوتاً آخر أو اتركه للاختيار التلقائي.",
+  ASSEMBLY_LOT_SIZE_MISMATCH: "مقاس اللوت المختار لا يطابق مقاس المادة.",
+  ASSEMBLY_STATUS_INVALID: "هذا الإجراء غير متاح لحالة الفاتورة الحالية — أعد تحميل الصفحة.",
+  INSUFFICIENT_STOCK: "المخزون المتاح في مخازن الوحدة لا يغطي مواد الفاتورة — لم يُستهلك شيء.",
   INVALID_QUANTITY: "الكمية يجب أن تكون أكبر من صفر (0.0001 على الأقل).",
-  SERIALIZED_QUANTITY_INVALID: "البلوك الإسفنجي يُصرف كاملاً فقط — اجعل كمية مكوّن البلوك عدداً صحيحاً من البلوكات.",
-  OPTIMISTIC_LOCK_CONFLICT: "عدّل مستخدم آخر هذا الأمر للتو — أعد تحميل الصفحة وحاول مرة أخرى.",
+  SERIALIZED_QUANTITY_INVALID: "البلوك الإسفنجي يُصرف كاملاً فقط — اجعل كمية البلوك عدداً صحيحاً من البلوكات.",
+  OPTIMISTIC_LOCK_CONFLICT: "عدّل مستخدم آخر هذه الفاتورة للتو — أعد تحميل الصفحة وحاول مرة أخرى.",
   INVENTORY_ACCOUNT_NOT_LINKED: "حساب المخزون غير مربوط لهذه الوحدة — اربطه من صفحة الوحدة التشغيلية قبل الإتمام.",
-  MISSING_ACCOUNT: "حساب مطلوب للقيد غير موجود في دليل الحسابات (مثل 1134 مخزون الأثاث التام) — حدّث دليل الحسابات قبل الإتمام.",
-  UNBALANCED_JOURNAL: "قيد التجميع غير متوازن فلم يُرحّل — أعد المحاولة، وإن تكرر فأبلغ الدعم الفني.",
+  MISSING_ACCOUNT: "حساب مطلوب للقيد غير موجود في دليل الحسابات — حدّث دليل الحسابات قبل الإتمام.",
+  UNBALANCED_JOURNAL: "قيد التصنيع غير متوازن فلم يُرحّل — أعد المحاولة، وإن تكرر فأبلغ الدعم الفني.",
   ACCESS_DENIED: "ليست لديك صلاحية تنفيذ هذا الإجراء.",
 };
 
@@ -219,6 +274,7 @@ interface AssemblyShortfall {
   code?: string | null;
   stock_lot_id?: string | null;
   lot_number?: string | null;
+  warehouse_name?: string | null;
   length_m?: number | null;
   width_m?: number | null;
   height_m?: number | null;
@@ -236,7 +292,7 @@ export const assemblyErrorMessage = (err: unknown, fallback: string): string => 
   const payload = apiErrorPayload(err) as (Omit<ApiErrorPayload, "shortfalls"> & { shortfalls?: AssemblyShortfall[] }) | undefined;
   const known = payload?.code ? ASSEMBLY_ERROR_MESSAGE[payload.code] : undefined;
   // A Laravel validation refusal (field `errors`, no code) carries English text only.
-  if (!known && !payload?.code && payload?.errors) return "بيانات الأمر غير صالحة — راجع الحقول وأعد المحاولة.";
+  if (!known && !payload?.code && payload?.errors) return "بيانات الفاتورة غير صالحة — راجع الحقول وأعد المحاولة.";
   if (!known) return apiErrorMessage(err, fallback);
   const shortfalls = payload?.shortfalls;
   if (payload?.code !== "INSUFFICIENT_STOCK" || !Array.isArray(shortfalls) || shortfalls.length === 0) return known;
@@ -250,7 +306,8 @@ export const assemblyErrorMessage = (err: unknown, fallback: string): string => 
         s.length_m != null && s.width_m != null && s.height_m != null
           ? ` ${qty4(s.length_m)}×${qty4(s.width_m)}×${qty4(s.height_m)}`
           : "";
-      return `${name}${size}: المطلوب ${qty4(s.required)}، المتاح ${qty4(s.available)}`;
+      const where = s.warehouse_name ? ` في ${s.warehouse_name}` : "";
+      return `${name}${size}${where}: المطلوب ${qty4(s.required)}، المتاح ${qty4(s.available)}`;
     })
     .join(" · ");
   return `${known} (${details})`;

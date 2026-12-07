@@ -27,7 +27,7 @@ import { InventoryRoutes } from "../routes/InventoryRoutes";
 import { StockCountRoutes } from "../routes/StockCountRoutes";
 import { ManufacturingRoutes } from "../routes/ManufacturingRoutes";
 import { CutterRoutes } from "../routes/CutterRoutes";
-import { FurnitureRoutes } from "../routes/FurnitureRoutes";
+import { FurnitureRoutes, ManufacturingInvoiceRoutes } from "../routes/FurnitureRoutes";
 import { SalesRoutes } from "../routes/SalesRoutes";
 import { AccountingRoutes } from "../routes/AccountingRoutes";
 import { HrRoutes } from "../routes/HrRoutes";
@@ -43,7 +43,7 @@ import {
   ALL_MANAGER_ROLES,
   CLIENT_GROUP_ROLES,
   DEBTOR_STATEMENT_ROLES,
-  FURNITURE_ROLES,
+  MANUFACTURING_INVOICE_ROLES,
   PRINT_SETTINGS_ROLES,
   SALES_MARGIN_ROLES,
   STOCK_COUNT_ROLES,
@@ -360,13 +360,15 @@ const App = () => {
               }
             />
             <Route
-              path="furniture/*"
+              path="manufacturing-invoices/*"
               element={
-                <AuthorizedRoute allowedRoles={FURNITURE_ROLES} permission="view-furniture">
-                  <FurnitureRoutes />
+                <AuthorizedRoute allowedRoles={MANUFACTURING_INVOICE_ROLES} permission="view-manufacturing-invoices|view-furniture">
+                  <ManufacturingInvoiceRoutes />
                 </AuthorizedRoute>
               }
             />
+            {/* The old furniture assembly paths redirect to the invoices. */}
+            <Route path="furniture/*" element={<FurnitureRoutes />} />
             {/* Per-workstation printer setup: outranks settings/* so the POS staff reach it too. */}
             <Route
               path="settings/printing"

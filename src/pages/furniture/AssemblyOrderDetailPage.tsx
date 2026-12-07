@@ -24,16 +24,16 @@ const money = (v: number | string | null | undefined): string =>
 const uom = (u?: string | null) => (u ? UOM_LABELS[u] ?? u : "");
 
 /**
- * One assembly order (W4-07): header and status chips, its components with
- * the lot and actual cost of each, the cost roll-up and the finished lot(s).
- * A draft is completed (consumes the components, produces the lot, posts DR
- * 1134 / CR the component accounts) or cancelled (nothing was reserved).
+ * One manufacturing invoice: header and status chips, its products with their
+ * costs and lots, and its materials with the price and actual cost of each. A
+ * draft is completed (moves the stock and posts the entry) or cancelled
+ * (nothing was reserved).
  */
 export const AssemblyOrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
-  const canEdit = hasPermission("edit-furniture");
+  const canEdit = hasPermission("edit-manufacturing-invoices|edit-furniture");
 
   const { data: order, isLoading } = useAssemblyOrder(id);
   const complete = useCompleteAssemblyOrder();
@@ -48,7 +48,7 @@ export const AssemblyOrderDetailPage: React.FC = () => {
       if (confirmAction === "complete") {
         const done = await complete.mutateAsync({ id: order.id, recordVersion: order.record_version });
         toast.success(
-          `تم إتمام ${done.number} — دخل لوت المنتج التام ${done.finished_stock_lots.map((l) => l.lot_number).join("، ") || ""} بتكلفة ${money(done.summary.total_cost)}`,
+          `تم إتمام ${done.number} — دخلت المنتجات المخزن بتكلفة ${money(done.summary.total_cost)}`,
         );
       } else {
         await cancel.mutateAsync({ id: order.id, recordVersion: order.record_version });
@@ -61,25 +61,27 @@ export const AssemblyOrderDetailPage: React.FC = () => {
   };
 
   if (isLoading) {
-    return <div className="flex h-64 items-center justify-center text-xs text-app-label-secondary">جارٍ تحميل أمر التجميع…</div>;
+    return <div className="flex h-64 items-center justify-center text-xs text-app-label-secondary">جارٍ تحميل فاتورة التصنيع…</div>;
   }
 
   if (!order) {
-    return <div className="p-6 text-center text-xs text-app-label-secondary">تعذر العثور على أمر التجميع.</div>;
+    return <div className="p-6 text-center text-xs text-app-label-secondary">تعذر العثور على فاتورة التصنيع.</div>;
   }
 
   const s = order.summary;
   const isDraft = order.status === "draft";
-  const finishedUom = uom(order.finished_item?.unit_of_measure);
+  const productSummary = order.outputs
+    .map((o) => `${qty4(o.quantity)} ${uom(o.inventory_item?.unit_of_measure)} ${o.inventory_item?.name ?? "—"} إلى ${o.warehouse?.name ?? "—"}`)
+    .join("، ");
 
   return (
     <div className="space-y-6 p-6" dir="rtl">
       <button
-        onClick={() => navigate("/furniture/assembly")}
+        onClick={() => navigate("/manufacturing-invoices")}
         className="flex items-center gap-1 text-xs font-semibold text-app-accent hover:underline w-fit"
       >
         <ArrowRight className="h-4 w-4" />
-        العودة إلى أوامر التجميع
+        العودة إلى فواتير التصنيع
       </button>
 
       {/* Header */}
@@ -92,9 +94,7 @@ export const AssemblyOrderDetailPage: React.FC = () => {
             </span>
           </h1>
           <p className="text-xs text-app-label-secondary">
-            {order.finished_item?.name ?? "—"}
-            {order.finished_item?.code ? ` (${order.finished_item.code})` : ""} — {qty4(order.quantity)} {finishedUom} — إلى{" "}
-            {order.output_warehouse?.name ?? "—"}
+            {productSummary}
             {order.bundle ? ` — من قالب الحزمة: ${order.bundle.name}` : ""}
           </p>
           <p className="text-[11px] text-app-label-tertiary">
@@ -142,13 +142,13 @@ export const AssemblyOrderDetailPage: React.FC = () => {
                 onClick={() => setConfirmAction("cancel")}
                 className="flex items-center gap-1.5 rounded-xl border border-app-status-danger/30 bg-app-status-danger/10 px-3 py-2 text-xs font-semibold text-app-status-danger hover:bg-app-status-danger/20 transition-colors"
               >
-                <XCircle className="w-3.5 h-3.5" /> إلغاء الأمر
+                <XCircle className="w-3.5 h-3.5" /> إلغاء الفاتورة
               </button>
               <button
                 onClick={() => setConfirmAction("complete")}
                 className="flex items-center gap-1.5 rounded-xl bg-app-accent px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 transition-all active:scale-95"
               >
-                <CheckCircle2 className="w-4 h-4" /> إتمام التجميع
+                <CheckCircle2 className="w-4 h-4" /> إتمام التصنيع
               </button>
             </>
           )}
@@ -158,47 +158,81 @@ export const AssemblyOrderDetailPage: React.FC = () => {
       {/* Cost summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-app-separator bg-app-bg-primary p-3">
-          <div className="text-[11px] text-app-label-secondary">المكونات</div>
+          <div className="text-[11px] text-app-label-secondary">المواد</div>
           <div className="font-mono text-sm font-bold text-app-label-primary">{formatNumber(s.lines_total)}</div>
         </div>
         <div className="rounded-xl border border-app-separator bg-app-bg-primary p-3">
-          <div className="text-[11px] text-app-label-secondary">التكلفة الإجمالية</div>
-          <div className="font-mono text-sm font-bold text-app-label-primary">{money(s.total_cost)}</div>
+          <div className="text-[11px] text-app-label-secondary">
+            {s.total_cost === null ? "تقدير المواد" : "تكلفة الفاتورة"}
+          </div>
+          <div className="font-mono text-sm font-bold text-app-label-primary">
+            {money(s.total_cost ?? s.estimated_materials_cost ?? null)}
+          </div>
           {s.total_cost !== null && (
             <div className="text-[10px] text-app-label-tertiary">
-              مواد {money(s.materials_cost ?? s.total_cost)} + أجور {money(s.labor_cost ?? 0)} — مدين 1134 / دائن المكونات و58
+              مواد {money(s.materials_cost ?? s.total_cost)} + أجور {money(s.labor_cost ?? 0)}
             </div>
           )}
         </div>
         <div className="rounded-xl border border-app-separator bg-app-bg-primary p-3">
-          <div className="text-[11px] text-app-label-secondary">تكلفة الوحدة</div>
-          <div className="font-mono text-sm font-bold text-app-label-primary">
-            {s.unit_cost === null ? "—" : `${formatNumber(s.unit_cost, { maximumFractionDigits: 4 })} د.ل`}
-          </div>
+          <div className="text-[11px] text-app-label-secondary">تكلفة المواد الفعلية</div>
+          <div className="font-mono text-sm font-bold text-app-label-primary">{money(s.materials_actual_cost ?? null)}</div>
         </div>
         <div className="rounded-xl border border-app-separator bg-app-bg-primary p-3">
-          <div className="text-[11px] text-app-label-secondary">لوت المنتج التام</div>
-          {order.finished_stock_lots.length === 0 ? (
-            <div className="text-xs text-app-label-tertiary">{isDraft ? "يُنشأ عند الإتمام" : "—"}</div>
-          ) : (
-            order.finished_stock_lots.map((lot) => (
-              <div key={lot.id} className="font-mono text-[11px] text-app-label-primary">
-                {lot.lot_number}: {qty4(lot.quantity)} × {formatNumber(lot.unit_cost, { maximumFractionDigits: 4 })}
-              </div>
-            ))
-          )}
+          <div className="text-[11px] text-app-label-secondary">فرق الأسعار (حساب 52)</div>
+          <div className="font-mono text-sm font-bold text-app-label-primary">{money(s.variance ?? null)}</div>
         </div>
       </div>
 
-      {order.finished_stock_lots.length > 1 && (
-        <p className="text-[11px] text-app-label-tertiary">
-          لم تنقسم التكلفة على الكمية بالتساوي، فحملت وحدة واحدة في لوت مستقل فرق التقريب، ليساوي مجموع اللوتات قيد 1134 تماماً.
-        </p>
-      )}
+      {/* Products */}
+      <div className="overflow-x-auto rounded-2xl border border-app-separator bg-app-bg-primary shadow-sm">
+        <table className="w-full text-start text-xs">
+          <thead className="border-b border-app-separator bg-app-bg-secondary text-app-label-secondary font-bold">
+            <tr>
+              <th className="px-3 py-3 text-start">المنتج</th>
+              <th className="px-3 py-3 text-start">المخزن</th>
+              <th className="px-3 py-3 text-end">الكمية</th>
+              <th className="px-3 py-3 text-end">النسبة</th>
+              <th className="px-3 py-3 text-end">تكلفة الوحدة</th>
+              <th className="px-3 py-3 text-end">الإجمالي</th>
+              <th className="px-3 py-3 text-start">اللوتات</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-app-separator text-app-label-primary">
+            {order.outputs.map((output) => (
+              <tr key={output.id}>
+                <td className="px-3 py-2">
+                  <div className="font-medium">{output.inventory_item?.name ?? "—"}</div>
+                  <div className="text-[10px] font-mono text-app-label-tertiary">
+                    {output.inventory_item?.code}
+                    {sizeLabel(output.length_m, output.width_m, output.height_m)
+                      ? ` · ${sizeLabel(output.length_m, output.width_m, output.height_m)}`
+                      : ""}
+                  </div>
+                </td>
+                <td className="px-3 py-2">{output.warehouse?.name ?? "—"}</td>
+                <td className="px-3 py-2 text-end font-mono">
+                  {qty4(output.quantity)} <span className="text-[10px] text-app-label-tertiary">{uom(output.inventory_item?.unit_of_measure)}</span>
+                </td>
+                <td className="px-3 py-2 text-end font-mono">
+                  {output.cost_percent === null ? "حسب الكمية" : `${qty4(output.cost_percent)}%`}
+                </td>
+                <td className="px-3 py-2 text-end font-mono">{output.unit_cost === null ? "—" : qty4(output.unit_cost)}</td>
+                <td className="px-3 py-2 text-end font-mono font-bold">{money(output.total_cost)}</td>
+                <td className="px-3 py-2 font-mono text-[11px]">
+                  {(output.lots ?? []).length === 0
+                    ? "—"
+                    : (output.lots ?? []).map((lot) => <div key={lot.id}>{lot.lot_number}</div>)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {isDraft && (
         <div className="rounded-xl border border-app-separator bg-app-bg-secondary p-3 text-[11px] text-app-label-secondary">
-          المسودة لا تحجز شيئاً. عند الإتمام يُصرف كل مكوّن من لوته المختار أو من الأقدم المطابق لمقاسه في مخازن الوحدة، ويُرفض الإتمام كاملاً إن لم يكفِ المخزون.
+          المسودة لا تحجز شيئاً. عند الإتمام تُصرف كل مادة من لوتها المختار أو من الأقدم المطابق في مخزنها، ويُرفض الإتمام كاملاً إن لم يكفِ المخزون.
         </div>
       )}
 
@@ -208,11 +242,13 @@ export const AssemblyOrderDetailPage: React.FC = () => {
           <thead className="border-b border-app-separator bg-app-bg-secondary text-app-label-secondary font-bold">
             <tr>
               <th className="px-3 py-3 text-start w-10">#</th>
-              <th className="px-3 py-3 text-start">المكوّن</th>
+              <th className="px-3 py-3 text-start">المادة</th>
+              <th className="px-3 py-3 text-start">من مخزن</th>
               <th className="px-3 py-3 text-start">المقاس</th>
               <th className="px-3 py-3 text-start">اللوت</th>
               <th className="px-3 py-3 text-end">الكمية</th>
-              <th className="px-3 py-3 text-end">تكلفة الوحدة</th>
+              <th className="px-3 py-3 text-end">السعر</th>
+              <th className="px-3 py-3 text-end">التكلفة الفعلية</th>
               <th className="px-3 py-3 text-end">الإجمالي</th>
             </tr>
           </thead>
@@ -224,6 +260,7 @@ export const AssemblyOrderDetailPage: React.FC = () => {
                   <div className="font-medium">{line.inventory_item?.name ?? "—"}</div>
                   <div className="text-[10px] font-mono text-app-label-tertiary">{line.inventory_item?.code}</div>
                 </td>
+                <td className="px-3 py-2">{line.warehouse?.name ?? "أي مخزن"}</td>
                 <td className="px-3 py-2 font-mono text-[11px]">{sizeLabel(line.length_m, line.width_m, line.height_m) ?? "—"}</td>
                 <td className="px-3 py-2">
                   {line.stock_lot ? (
@@ -236,17 +273,20 @@ export const AssemblyOrderDetailPage: React.FC = () => {
                   {qty4(line.quantity)} <span className="text-[10px] text-app-label-tertiary">{uom(line.inventory_item?.unit_of_measure)}</span>
                 </td>
                 <td className="px-3 py-2 text-end font-mono">
+                  {line.unit_price == null ? "الفعلي" : formatNumber(line.unit_price, { maximumFractionDigits: 4 })}
+                </td>
+                <td className="px-3 py-2 text-end font-mono">
                   {line.unit_cost === null ? "—" : formatNumber(line.unit_cost, { maximumFractionDigits: 4 })}
                 </td>
-                <td className="px-3 py-2 text-end font-mono font-bold">{money(line.total_cost)}</td>
+                <td className="px-3 py-2 text-end font-mono font-bold">{money(line.priced_total)}</td>
               </tr>
             ))}
           </tbody>
           {s.total_cost !== null && (
             <tfoot className="border-t border-app-separator bg-app-bg-secondary font-bold">
               <tr>
-                <td colSpan={6} className="px-3 py-2 text-end">
-                  إجمالي تكلفة المكونات
+                <td colSpan={8} className="px-3 py-2 text-end">
+                  إجمالي المواد
                 </td>
                 <td className="px-3 py-2 text-end font-mono">{money(s.materials_cost ?? s.total_cost)}</td>
               </tr>
@@ -263,13 +303,13 @@ export const AssemblyOrderDetailPage: React.FC = () => {
         isOpen={confirmAction !== null}
         onClose={() => setConfirmAction(null)}
         onConfirm={handleConfirm}
-        title={confirmAction === "complete" ? "إتمام التجميع" : "إلغاء أمر التجميع"}
+        title={confirmAction === "complete" ? "إتمام التصنيع" : "إلغاء فاتورة التصنيع"}
         message={
           confirmAction === "complete"
-            ? `ستُستهلك مكونات "${order.number}" من لوتاتها، ويدخل ${qty4(order.quantity)} ${finishedUom} من ${order.finished_item?.name ?? "المنتج"} مخزن ${order.output_warehouse?.name ?? "الإنتاج"} بمجموع تكلفتها الفعلية، ويُرحّل القيد. لا يمكن التراجع.`
+            ? `ستُصرف مواد "${order.number}" من مخازنها، ويدخل: ${productSummary}، ويُرحّل القيد. لا يمكن التراجع.`
             : `سيُلغى "${order.number}". لم يُحجز له شيء، فلا أثر على المخزون.`
         }
-        confirmText={confirmAction === "complete" ? "إتمام" : "إلغاء الأمر"}
+        confirmText={confirmAction === "complete" ? "إتمام" : "إلغاء الفاتورة"}
         cancelText="تراجع"
         variant={confirmAction === "cancel" ? "danger" : "primary"}
         isLoading={complete.isPending || cancel.isPending}

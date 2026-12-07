@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, AlertTriangle, ArrowRight, Plus, Save, Sofa, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight, Factory, Plus, Save, Trash2 } from "lucide-react";
 import { AsyncSearchableSelect } from "../../components/ui/AsyncSearchableSelect";
 import { useCountableWarehouses } from "../../components/inventory/StockCountDialogs";
 import { useBundles } from "../../hooks/useBundles";
@@ -11,7 +11,7 @@ import {
   useCreateAssemblyOrder,
 } from "../../hooks/useAssemblyOrders";
 import type { AssemblyComponentLots } from "../../hooks/useAssemblyOrders";
-import { inventoryApi, UOM_LABELS } from "../../api/endpoints/inventory";
+import { inventoryApi, suggestedCostPrice, UOM_LABELS } from "../../api/endpoints/inventory";
 import type { InventoryItem, StockLot } from "../../api/endpoints/inventory";
 import {
   assemblyErrorMessage,
@@ -21,6 +21,15 @@ import {
 } from "../../api/endpoints/assemblyOrders";
 import { toast } from "../../stores/toastStore";
 import { formatNumber } from "../../lib/utils/format";
+import {
+  ManufacturingProducts,
+  costShares,
+  emptyProduct,
+  mixedUnits,
+  productProblems,
+  productSize,
+  type ProductDraft,
+} from "./ManufacturingProducts";
 
 const inputClass =
   "w-full rounded-xl border border-app-separator bg-app-bg-secondary px-3 py-2 text-xs focus:border-app-accent focus:outline-none";
@@ -28,7 +37,13 @@ const cellInputClass =
   "w-full rounded-lg border border-app-separator bg-app-bg-secondary px-2 py-1 text-xs font-mono focus:border-app-accent focus:outline-none";
 const labelClass = "block text-[11px] font-semibold text-app-label-secondary";
 
-type ComponentItem = Pick<InventoryItem, "id" | "name" | "code" | "unit_of_measure"> & { item_type?: string };
+type ComponentItem = Pick<InventoryItem, "id" | "name" | "code" | "unit_of_measure"> &
+  Partial<
+    Pick<
+      InventoryItem,
+      "item_type" | "cost_price" | "price_basis" | "volume_m3" | "length_m" | "width_m" | "height_m" | "primary_uom" | "container_capacity"
+    >
+  >;
 
 interface LineDraft {
   key: string;
@@ -47,6 +62,13 @@ interface LineDraft {
   lot: StockLot | null;
   /** A bundle row whose item did not load (soft-deleted): it must be removed or given another item. */
   itemDeleted: boolean;
+  /** Source warehouse; empty draws from any warehouse of the unit. */
+  warehouseId: string;
+  /** The unit the quantity is typed in; empty means the stock unit. */
+  uom: string;
+  /** The typed price per stock unit; the cost price shows until it is typed over. */
+  price: string;
+  priceEdited: boolean;
 }
 
 let lineSeq = 0;
@@ -64,6 +86,10 @@ const emptyLine = (): LineDraft => ({
   height: "",
   lot: null,
   itemDeleted: false,
+  warehouseId: "",
+  uom: "",
+  price: "",
+  priceEdited: false,
 });
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -96,6 +122,29 @@ const bundleRowSize = (row: { length_m?: number | string | null; width_m?: numbe
     : { length: "", width: "", height: "" };
 };
 
+/** Stock units in one of the unit the line is typed in (InventoryItem::quantityUnits). */
+const uomFactor = (line: LineDraft): number => (line.uom && line.item?.container_capacity ? Number(line.item.container_capacity) : 1);
+
+/** The container unit this item may also be typed in, if it has one. */
+const containerUom = (item: ComponentItem | null): string | null =>
+  item?.primary_uom && item.primary_uom !== item.unit_of_measure && Number(item.container_capacity) > 0 ? item.primary_uom : null;
+
+/**
+ * The price a line starts with: the item's cost price per stock unit. A per-m3
+ * item counted in pieces is priced by the line's size, else the picked lot's,
+ * else the item's own. Null when there is no cost price (or no size).
+ */
+const defaultPrice = (item: ComponentItem | null, size: [number, number, number] | null, lot: StockLot | null): number | null => {
+  if (!item) return null;
+  if (item.unit_of_measure === "m3") return item.cost_price ? Number(item.cost_price) : null;
+  const dims = size
+    ? { length_m: size[0], width_m: size[1], height_m: size[2] }
+    : lot
+      ? { length_m: lot.length_m, width_m: lot.width_m, height_m: lot.height_m }
+      : undefined;
+  return suggestedCostPrice({ cost_price: item.cost_price, price_basis: item.price_basis, volume_m3: item.volume_m3 }, 1, dims);
+};
+
 /** What an automatic line leaves uncovered once every other line has drawn, as completion would draw. */
 interface LineCover {
   /** Short counting only lots known to be drawable. */
@@ -119,7 +168,10 @@ const LineLotSelect: React.FC<{
   onPick: (lot: StockLot | null) => void;
 }> = ({ line, size, needed, cover, onPick }) => {
   const { data, isLoading } = useAssemblyComponentLots(line.item?.id);
-  const matching = useMemo(() => (data?.lots ?? []).filter((lot) => lotMatchesSize(size, lot)), [data, size]);
+  const matching = useMemo(
+    () => (data?.lots ?? []).filter((lot) => lotMatchesSize(size, lot) && (!line.warehouseId || lot.warehouse_id === line.warehouseId)),
+    [data, size, line.warehouseId],
+  );
   // The pick as the current lot list has it (its quantity now); the snapshot only names it.
   const pickedId = line.lot?.id;
   const pick = pickedId ? matching.find((lot) => lot.id === pickedId) ?? null : null;
@@ -144,7 +196,7 @@ const LineLotSelect: React.FC<{
   const maybeShort = short && (cover ? cover.unmetWithUnverified <= 0 : available + unverifiedQty >= needed);
   const sharedShort = cover !== undefined && cover.unmet > 0 && available >= needed;
 
-  if (!line.item) return <span className="text-[11px] text-app-label-tertiary">اختر المكوّن أولاً</span>;
+  if (!line.item) return <span className="text-[11px] text-app-label-tertiary">اختر المادة أولاً</span>;
 
   return (
     <div className="space-y-1">
@@ -189,7 +241,7 @@ const LineLotSelect: React.FC<{
           {pick && Number(pick.quantity) < needed ? " — اللوت المختار لا يكفي" : ""}
           {cover && cover.unmet > 0
             ? sharedShort
-              ? ` — لا يكفي بعد ما تأخذه الأسطر الأخرى من هذا المكوّن: ينقص ${qty4(cover.unmet)}`
+              ? ` — لا يكفي بعد ما تأخذه الأسطر الأخرى من هذه المادة: ينقص ${qty4(cover.unmet)}`
               : ` — ينقص ${qty4(cover.unmet)}`
             : ""}
         </div>
@@ -199,11 +251,10 @@ const LineLotSelect: React.FC<{
 };
 
 /**
- * Open a draft assembly order (W4-07): the finished furniture item, how many,
- * the warehouse it enters, and its components — prefilled from a bundle
- * template (suggested quantity × order quantity, with each row's size) or
- * entered by hand. Each component may name the lot to draw from; otherwise
- * completion draws the oldest matching lot. Nothing is reserved until then.
+ * A new manufacturing invoice: the products that come out (with their
+ * warehouses and cost shares) and the materials used (with their warehouses and
+ * prices, starting from the cost price). It opens as a draft; completing it
+ * moves the stock.
  */
 export const NewAssemblyOrderPage: React.FC = () => {
   const navigate = useNavigate();
@@ -212,9 +263,8 @@ export const NewAssemblyOrderPage: React.FC = () => {
   const warehouses = useCountableWarehouses();
   const { data: bundles } = useBundles();
 
-  const [finishedItem, setFinishedItem] = useState<InventoryItem | null>(null);
-  const [quantity, setQuantity] = useState("1");
-  const [warehouseId, setWarehouseId] = useState("");
+  const [products, setProducts] = useState<ProductDraft[]>([emptyProduct()]);
+  const [manualShares, setManualShares] = useState(false);
   const [source, setSource] = useState<"bundle" | "manual">("manual");
   const [bundleId, setBundleId] = useState("");
   const [notes, setNotes] = useState("");
@@ -223,11 +273,15 @@ export const NewAssemblyOrderPage: React.FC = () => {
 
   // A single warehouse needs no choosing.
   useEffect(() => {
-    if (!warehouseId && warehouses.length === 1) setWarehouseId(warehouses[0].id);
-  }, [warehouses, warehouseId]);
+    if (warehouses.length !== 1) return;
+    setProducts((prev) =>
+      prev.some((p) => !p.warehouseId) ? prev.map((p) => ({ ...p, warehouseId: p.warehouseId || warehouses[0].id })) : prev,
+    );
+  }, [warehouses, products]);
 
-  const orderQty = Number(quantity);
-  const orderQtyValid = quantity.trim() !== "" && qtyValid(orderQty);
+  // A bundle template follows the first (only) product's quantity.
+  const orderQty = Number(products[0]?.qty);
+  const orderQtyValid = (products[0]?.qty ?? "").trim() !== "" && qtyValid(orderQty);
 
   const setLine = (key: string, patch: Partial<LineDraft>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -245,16 +299,12 @@ export const NewAssemblyOrderPage: React.FC = () => {
         ? [emptyLine()]
         : rows.map((row): LineDraft => ({
             key: newKey(),
-            item: row.inventory_item
-              ? {
-                  id: row.inventory_item.id,
-                  name: row.inventory_item.name,
-                  code: row.inventory_item.code,
-                  unit_of_measure: row.inventory_item.unit_of_measure,
-                  item_type: row.inventory_item.item_type,
-                }
-              : // The row's item did not load (soft-deleted): no item, flagged below until replaced or removed.
-                null,
+            // A row whose item did not load (soft-deleted) has none: flagged below until replaced or removed.
+            item: row.inventory_item ?? null,
+            warehouseId: "",
+            uom: "",
+            price: "",
+            priceEdited: false,
             itemDeleted: !row.inventory_item,
             // A template row without a suggested quantity gets none: the user types it.
             perUnit: row.suggested_quantity != null && Number(row.suggested_quantity) > 0 ? Number(row.suggested_quantity) : null,
@@ -301,22 +351,27 @@ export const NewAssemblyOrderPage: React.FC = () => {
     return fresh && lotMatchesSize(size === "invalid" ? null : size, fresh) ? fresh : null;
   };
 
-  // Per-line checks and the cost of what is already hand-picked.
+  // Per-line checks. `qty` is in the stock unit; the price shown is per stock unit.
   const checked = lines.map((line) => {
-    const qty = orderQtyValid || line.perUnit === null || line.qtyEdited ? lineQty(line, orderQty) : NaN;
+    const typed = orderQtyValid || line.perUnit === null || line.qtyEdited ? lineQty(line, orderQty) : NaN;
+    const qty = round4(typed * uomFactor(line));
     const size = lineSize(line);
     const pick = effectivePick(line, size);
+    const suggested = defaultPrice(line.item, size === "invalid" ? null : size, pick);
+    const priceText = line.priceEdited ? line.price : suggested === null ? "" : String(suggested);
+    const price = priceText.trim() === "" ? null : Number(priceText);
     const problems: string[] = [];
     if (line.itemDeleted && !line.item) problems.push("صنف هذا السطر محذوف — احذفه أو اختر صنفاً آخر");
-    else if (!line.item) problems.push("اختر المكوّن");
+    else if (!line.item) problems.push("اختر المادة");
     if (!qtyValid(qty)) problems.push("الكمية أكبر من صفر (0.0001 على الأقل)");
     if (size === "invalid") problems.push("المقاس: الأبعاد الثلاثة موجبة أو لا شيء");
-    if (line.item && finishedItem && line.item.id === finishedItem.id) problems.push("المنتج لا يكون مكوّناً لنفسه");
+    if (price !== null && (Number.isNaN(price) || price < 0)) problems.push("السعر لا يكون سالباً");
+    if (line.item && products.some((p) => p.item?.id === line.item?.id)) problems.push("المنتج لا يكون مادة لنفسه");
     // Each foam block is its own lot of 1: a fraction would leave a part-block lot, which the backend refuses.
-    if (line.item?.item_type === "foam_block" && qtyValid(qty) && !Number.isInteger(round4(qty))) {
+    if (line.item?.item_type === "foam_block" && qtyValid(qty) && !Number.isInteger(qty)) {
       problems.push("البلوك الإسفنجي يُصرف كاملاً: الكمية عدد صحيح من البلوكات");
     }
-    return { line, qty, size, pick, problems };
+    return { line, qty, size, pick, priceText, price, problems };
   });
 
   // The same lot hand-picked on several lines must hold all of them.
@@ -330,40 +385,50 @@ export const NewAssemblyOrderPage: React.FC = () => {
   const overPicked = [...pickedByLot.values()].filter((e) => e.picked > Number(e.lot.quantity));
 
   // Replay completion's draw (AssemblyOrderService::complete): hand-picked lots are taken first, then
-  // the automatic lines draw the oldest matching lot, sized lines before unsized ones, in line order.
-  const replayDraw = (withUnverified: boolean): Map<string, number> => {
+  // the automatic lines draw the oldest matching lot, lines tied to a warehouse before the others and
+  // sized lines before unsized ones. The lots drawn also give each line's expected actual cost.
+  const replayDraw = (withUnverified: boolean) => {
     const remaining = new Map<string, number>();
     lotsByItem.forEach((data) =>
       data.lots.forEach((lot) => {
         if (withUnverified || !data.unverified.has(lot.id)) remaining.set(lot.id, Number(lot.quantity));
       }),
     );
-    for (const { pick, qty } of checked) {
-      const left = pick ? remaining.get(pick.id) : undefined;
-      if (pick && left !== undefined && !Number.isNaN(qty)) remaining.set(pick.id, round4(left - qty));
+    const actual = new Map<string, number>();
+    for (const { line, pick, qty } of checked) {
+      if (!pick || Number.isNaN(qty)) continue;
+      actual.set(line.key, qty * Number(pick.unit_cost));
+      const left = remaining.get(pick.id);
+      if (left !== undefined) remaining.set(pick.id, round4(left - qty));
     }
-    const open = checked.filter(
-      (c) => !c.pick && c.line.item && lotsByItem.has(c.line.item.id) && qtyValid(c.qty) && c.size !== "invalid",
-    );
+    const rank = (c: (typeof checked)[number]) => (c.line.warehouseId ? 0 : 2) + (c.size === null ? 1 : 0);
+    const open = checked
+      .filter((c) => !c.pick && c.line.item && lotsByItem.has(c.line.item.id) && qtyValid(c.qty) && c.size !== "invalid")
+      .sort((a, b) => rank(a) - rank(b));
     const unmet = new Map<string, number>();
-    for (const c of [...open.filter((o) => o.size !== null), ...open.filter((o) => o.size === null)]) {
+    for (const c of open) {
       const size = c.size === "invalid" ? null : c.size;
       let need = round4(c.qty);
+      let cost = 0;
       for (const lot of lotsByItem.get((c.line.item as ComponentItem).id)?.lots ?? []) {
         if (need <= 0) break;
         const left = remaining.get(lot.id);
         if (left === undefined || !lotMatchesSize(size, lot)) continue;
+        if (c.line.warehouseId && lot.warehouse_id !== c.line.warehouseId) continue;
         const take = round4(Math.min(left, need));
         if (take <= 0) continue;
         remaining.set(lot.id, round4(left - take));
         need = round4(need - take);
+        cost += take * Number(lot.unit_cost);
       }
       unmet.set(c.line.key, need);
+      if (need <= 0) actual.set(c.line.key, cost);
     }
-    return unmet;
+    return { unmet, actual };
   };
-  const unmetVerified = replayDraw(false);
-  const unmetAll = replayDraw(true);
+  const verifiedDraw = replayDraw(false);
+  const unmetVerified = verifiedDraw.unmet;
+  const unmetAll = replayDraw(true).unmet;
   const coverOf = (key: string): LineCover | undefined => {
     const unmet = unmetVerified.get(key);
     return unmet === undefined ? undefined : { unmet, unmetWithUnverified: unmetAll.get(key) ?? unmet };
@@ -375,9 +440,10 @@ export const NewAssemblyOrderPage: React.FC = () => {
     const cover = coverOf(line.key);
     if (!cover || cover.unmet <= 0 || !line.item) continue;
     const dims = Array.isArray(size) ? sizeLabel(size[0], size[1], size[2]) : null;
-    const key = `${line.item.id}|${Array.isArray(size) ? size.join("x") : ""}`;
+    const key = `${line.item.id}|${line.warehouseId}|${Array.isArray(size) ? size.join("x") : ""}`;
+    const where = warehouses.find((w) => w.id === line.warehouseId)?.label;
     const entry = shortByComponent.get(key) ?? {
-      label: `${line.item.code || line.item.name}${dims ? ` ${dims}` : ""}`,
+      label: `${line.item.code || line.item.name}${dims ? ` ${dims}` : ""}${where ? ` في ${where}` : ""}`,
       unmet: 0,
       coveredIfUnverified: true,
     };
@@ -387,48 +453,70 @@ export const NewAssemblyOrderPage: React.FC = () => {
   }
   const shortfalls = [...shortByComponent.values()];
 
-  const pickedCost = checked.reduce(
-    (sum, { pick, qty }) => (pick && !Number.isNaN(qty) ? sum + qty * Number(pick.unit_cost) : sum),
-    0,
-  );
-  const pickedLines = checked.filter(({ pick }) => pick).length;
+  // What each line adds to the invoice: its price, else the expected actual cost; null when unknown.
+  const lineAmounts = checked.map(({ line, qty, price }) => {
+    if (Number.isNaN(qty)) return null;
+    return price !== null ? qty * price : verifiedDraw.actual.get(line.key) ?? null;
+  });
+  const total = lines.length > 0 && lineAmounts.every((a) => a !== null) ? lineAmounts.reduce<number>((sum, a) => sum + (a ?? 0), 0) : null;
+  const variance = checked.reduce((sum, { line, qty, price }) => {
+    const actual = verifiedDraw.actual.get(line.key);
+    return price !== null && actual !== undefined ? sum + qty * price - actual : sum;
+  }, 0);
 
   const formProblems: string[] = [];
-  if (!finishedItem) formProblems.push("اختر المنتج النهائي.");
-  if (!orderQtyValid) formProblems.push("كمية الإنتاج يجب أن تكون أكبر من صفر (0.0001 على الأقل).");
-  if (!warehouseId) formProblems.push("اختر مخزن الإنتاج.");
+  if (products.some((p) => productProblems(p).length > 0)) formProblems.push("أكمل بيانات المنتجات.");
+  if (products.length > 1 && manualShares && Math.abs(costShares(products, true).reduce((a, b) => a + b, 0) - 100) > 0.001) {
+    formProblems.push("مجموع نسب التكلفة يجب أن يساوي 100.");
+  }
+  if (!manualShares && mixedUnits(products)) formProblems.push("أدخل نسب التكلفة.");
   if (source === "bundle" && !bundleId) formProblems.push("اختر الحزمة.");
-  if (lines.length === 0) formProblems.push("أضف مكوّناً واحداً على الأقل.");
+  if (source === "bundle" && products.length > 1) formProblems.push("قالب الحزمة يصلح لمنتج واحد فقط.");
+  if (lines.length === 0) formProblems.push("أضف مادة واحدة على الأقل.");
   const lineProblems = checked.filter((c) => c.problems.length > 0).length;
 
   const canSubmit = formProblems.length === 0 && lineProblems === 0 && !create.isPending;
 
   const handleSubmit = () => {
-    if (!canSubmit || !finishedItem) return;
+    if (!canSubmit) return;
     setError(null);
-    const payloadLines: AssemblyOrderLineInput[] = checked.map(({ line, qty, size, pick }) => ({
+    const payloadLines: AssemblyOrderLineInput[] = checked.map(({ line, qty, size, pick, price }) => ({
       inventory_item_id: (line.item as ComponentItem).id,
-      quantity: round4(qty),
+      // Sent as typed, with its unit; the server converts to the stock unit.
+      quantity: round4(qty / uomFactor(line)),
+      uom: line.uom || null,
+      unit_price: price,
+      warehouse_id: line.warehouseId || null,
       stock_lot_id: pick?.id ?? null,
       length_m: Array.isArray(size) ? size[0] : null,
       width_m: Array.isArray(size) ? size[1] : null,
       height_m: Array.isArray(size) ? size[2] : null,
     }));
+    const manual = manualShares && products.length > 1;
     create.mutate(
       {
-        finished_item_id: finishedItem.id,
-        quantity: round4(orderQty),
-        output_warehouse_id: warehouseId,
+        outputs: products.map((p) => {
+          const size = productSize(p);
+          return {
+            inventory_item_id: (p.item as InventoryItem).id,
+            quantity: round4(Number(p.qty)),
+            warehouse_id: p.warehouseId,
+            cost_percent: manual ? round4(Number(p.percent) || 0) : null,
+            length_m: Array.isArray(size) ? size[0] : null,
+            width_m: Array.isArray(size) ? size[1] : null,
+            height_m: Array.isArray(size) ? size[2] : null,
+          };
+        }),
         bundle_id: source === "bundle" ? bundleId : null,
         notes: notes.trim() || null,
         lines: payloadLines,
       },
       {
         onSuccess: (order) => {
-          toast.success(`تم فتح أمر التجميع ${order.number}`);
-          navigate(`/furniture/assembly/${order.id}`, { replace: true });
+          toast.success(`تم فتح فاتورة التصنيع ${order.number}`);
+          navigate(`/manufacturing-invoices/${order.id}`, { replace: true });
         },
-        onError: (err) => setError(assemblyErrorMessage(err, "تعذّر فتح أمر التجميع.")),
+        onError: (err) => setError(assemblyErrorMessage(err, "تعذّر فتح فاتورة التصنيع.")),
       },
     );
   };
@@ -436,81 +524,36 @@ export const NewAssemblyOrderPage: React.FC = () => {
   return (
     <div className="space-y-6 p-6" dir="rtl">
       <button
-        onClick={() => navigate("/furniture/assembly")}
+        onClick={() => navigate("/manufacturing-invoices")}
         className="flex items-center gap-1 text-xs font-semibold text-app-accent hover:underline w-fit"
       >
         <ArrowRight className="h-4 w-4" />
-        العودة إلى أوامر التجميع
+        العودة إلى فواتير التصنيع
       </button>
 
       <div>
         <h1 className="text-xl font-bold text-app-label-primary flex items-center gap-2">
-          <Sofa className="w-6 h-6 text-app-accent" />
-          أمر تجميع جديد
+          <Factory className="w-6 h-6 text-app-accent" />
+          فاتورة تصنيع جديدة
         </h1>
         <p className="text-xs text-app-label-secondary mt-1">
-          يُفتح الأمر مسودة لا تحجز شيئاً. عند الإتمام تُصرف المكونات من لوتاتها (المختار، أو الأقدم المطابق للمقاس)، ويدخل لوت المنتج التام مخزن الإنتاج بمجموع تكلفتها الفعلية.
+          تُفتح الفاتورة مسودة لا تحجز شيئاً. عند الإتمام تُصرف المواد من مخازنها، وتدخل المنتجات مخازنها بتكلفة الفاتورة (أسعار المواد المدخلة + الأجور).
         </p>
       </div>
 
+      <ManufacturingProducts
+        products={products}
+        warehouses={warehouses}
+        manual={manualShares}
+        total={total}
+        onChange={setProducts}
+        onManualChange={setManualShares}
+      />
+
       {/* Header fields */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-2xl border border-app-separator bg-app-bg-primary p-4">
-        <div className="space-y-1">
-          <label className={labelClass}>
-            المنتج النهائي (منتج أثاث تام) <span className="text-app-status-danger">*</span>
-          </label>
-          <AsyncSearchableSelect<InventoryItem>
-            value={finishedItem}
-            onChange={setFinishedItem}
-            queryKey={["assemblyFinishedItems"]}
-            fetcher={async ({ search, page }) => {
-              const res = await inventoryApi.getItems({
-                item_type: "furniture_finished_good",
-                search: search || undefined,
-                page,
-                per_page: 20,
-              });
-              return { data: res.data.data, hasMore: res.data.current_page < res.data.last_page };
-            }}
-            getOptionId={(i) => i.id}
-            getOptionLabel={(i) => `${i.name} (${i.code})`}
-            placeholder="ابحث باسم المنتج أو رمزه…"
-            emptyMessage="لا توجد أصناف «منتج أثاث تام» — عرّفها من إعدادات المنتجات."
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className={labelClass}>
-              الكمية المنتَجة <span className="text-app-status-danger">*</span>
-            </label>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className={`${inputClass} font-mono`}
-              dir="ltr"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className={labelClass}>
-              مخزن الإنتاج <span className="text-app-status-danger">*</span>
-            </label>
-            <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} className={inputClass}>
-              <option value="">اختر…</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
         <div className="space-y-2">
-          <label className={labelClass}>مصدر المكونات</label>
+          <label className={labelClass}>مصدر المواد</label>
           <div className="flex gap-2">
             {(["manual", "bundle"] as const).map((s) => (
               <button
@@ -532,14 +575,14 @@ export const NewAssemblyOrderPage: React.FC = () => {
               <option value="">اختر الحزمة…</option>
               {(bundles ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name} ({formatNumber(b.items.length)} مكوّن)
+                  {b.name} ({formatNumber(b.items.length)} مادة)
                 </option>
               ))}
             </select>
           )}
           {source === "bundle" && bundleId && (
             <p className="text-[10px] text-app-label-tertiary">
-              كمية كل مكوّن = الكمية المقترحة في الحزمة × الكمية المنتَجة، وتتبع الكمية المنتَجة ما لم تعدّلها.
+              كمية كل مادة = الكمية المقترحة في الحزمة × كمية المنتج، وتتبعها ما لم تعدّلها.
             </p>
           )}
         </div>
@@ -559,13 +602,13 @@ export const NewAssemblyOrderPage: React.FC = () => {
       {/* Components */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-app-label-primary">المكونات ({formatNumber(lines.length)})</h2>
+          <h2 className="text-sm font-bold text-app-label-primary">المواد المستخدمة ({formatNumber(lines.length)})</h2>
           <button
             type="button"
             onClick={() => setLines((prev) => [...prev, emptyLine()])}
             className="flex items-center gap-1.5 rounded-xl border border-app-separator bg-app-bg-secondary px-3 py-1.5 text-xs font-semibold text-app-label-primary hover:bg-app-fill-f1 transition-colors"
           >
-            <Plus className="h-3.5 w-3.5" /> إضافة مكوّن
+            <Plus className="h-3.5 w-3.5" /> إضافة مادة
           </button>
         </div>
 
@@ -574,22 +617,24 @@ export const NewAssemblyOrderPage: React.FC = () => {
             <thead className="border-b border-app-separator bg-app-bg-secondary text-app-label-secondary font-bold">
               <tr>
                 <th className="px-3 py-3 text-start w-8">#</th>
-                <th className="px-3 py-3 text-start min-w-56">المكوّن</th>
+                <th className="px-3 py-3 text-start min-w-56">المادة</th>
+                <th className="px-3 py-3 text-start min-w-36">من مخزن</th>
                 <th className="px-3 py-3 text-start w-28">الكمية</th>
+                <th className="px-3 py-3 text-start w-28">السعر</th>
                 <th className="px-3 py-3 text-start w-56">المقاس (م) — اختياري</th>
                 <th className="px-3 py-3 text-start">اللوت</th>
-                <th className="px-3 py-3 text-end">التكلفة التقديرية</th>
+                <th className="px-3 py-3 text-end">الإجمالي</th>
                 <th className="px-3 py-3 w-10" />
               </tr>
             </thead>
             <tbody className="divide-y divide-app-separator text-app-label-primary">
-              {checked.map(({ line, qty, size, pick, problems }, index) => (
+              {checked.map(({ line, qty, size, priceText, price, problems }, index) => (
                 <tr key={line.key} className="align-top">
                   <td className="px-3 py-2 font-mono text-app-label-tertiary">{index + 1}</td>
                   <td className="px-3 py-2">
                     <AsyncSearchableSelect<ComponentItem>
                       value={line.item}
-                      onChange={(next) => setLine(line.key, { item: next, lot: null, itemDeleted: false })}
+                      onChange={(next) => setLine(line.key, { item: next, lot: null, itemDeleted: false, uom: "", price: "", priceEdited: false })}
                       queryKey={["assemblyComponentItems"]}
                       fetcher={async ({ search, page }) => {
                         const res = await inventoryApi.getItems({ search: search || undefined, page, per_page: 20 });
@@ -597,13 +642,27 @@ export const NewAssemblyOrderPage: React.FC = () => {
                       }}
                       getOptionId={(i) => i.id}
                       getOptionLabel={(i) => (i.code ? `${i.name} (${i.code})` : i.name)}
-                      getOptionDisabled={(i) => i.id === finishedItem?.id}
+                      getOptionDisabled={(i) => products.some((p) => p.item?.id === i.id)}
                       placeholder="ابحث باسم الصنف أو رمزه…"
                       size="sm"
                     />
                     {problems.length > 0 && (
                       <div className="mt-1 text-[10px] text-app-status-danger">{problems.join(" · ")}</div>
                     )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <select
+                      value={line.warehouseId}
+                      onChange={(e) => setLine(line.key, { warehouseId: e.target.value, lot: null })}
+                      className="w-full rounded-lg border border-app-separator bg-app-bg-secondary px-2 py-1 text-xs focus:border-app-accent focus:outline-none"
+                    >
+                      <option value="">أي مخزن</option>
+                      {warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.label}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td className="px-3 py-2">
                     <input
@@ -615,8 +674,18 @@ export const NewAssemblyOrderPage: React.FC = () => {
                       className={cellInputClass}
                       dir="ltr"
                     />
+                    {containerUom(line.item) && (
+                      <select
+                        value={line.uom}
+                        onChange={(e) => setLine(line.key, { uom: e.target.value })}
+                        className="mt-1 w-full rounded-lg border border-app-separator bg-app-bg-secondary px-2 py-1 text-[10px]"
+                      >
+                        <option value="">{uom(line.item?.unit_of_measure)}</option>
+                        <option value={containerUom(line.item) as string}>{uom(containerUom(line.item))}</option>
+                      </select>
+                    )}
                     <div className="mt-0.5 text-[10px] text-app-label-tertiary">
-                      {uom(line.item?.unit_of_measure)}
+                      {line.uom ? `= ${qty4(qty)} ${uom(line.item?.unit_of_measure)}` : uom(line.item?.unit_of_measure)}
                       {line.perUnit !== null && (line.qtyEdited ? " · معدّلة يدوياً" : ` · ${qty4(line.perUnit)} لكل وحدة`)}
                     </div>
                     {line.noTemplateQty && line.qty.trim() === "" && (
@@ -624,6 +693,21 @@ export const NewAssemblyOrderPage: React.FC = () => {
                         الكمية غير محددة في الحزمة — أدخلها
                       </div>
                     )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={priceText}
+                      onChange={(e) => setLine(line.key, { price: e.target.value, priceEdited: true })}
+                      placeholder="الفعلي"
+                      className={cellInputClass}
+                      dir="ltr"
+                    />
+                    <div className="mt-0.5 text-[10px] text-app-label-tertiary">
+                      {price === null ? "بتكلفة اللوت الفعلية" : line.priceEdited ? "معدّل" : "سعر التكلفة"}
+                    </div>
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-1" dir="ltr">
@@ -651,8 +735,8 @@ export const NewAssemblyOrderPage: React.FC = () => {
                     />
                   </td>
                   <td className="px-3 py-2 text-end font-mono">
-                    {pick && !Number.isNaN(qty) ? (
-                      `${formatNumber(qty * Number(pick.unit_cost))} د.ل`
+                    {lineAmounts[index] !== null ? (
+                      `${formatNumber(lineAmounts[index])} د.ل`
                     ) : (
                       <span className="text-[10px] text-app-label-tertiary">عند الإتمام</span>
                     )}
@@ -662,7 +746,7 @@ export const NewAssemblyOrderPage: React.FC = () => {
                       type="button"
                       onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
                       className="rounded-lg p-1 text-app-label-tertiary hover:bg-app-status-danger/10 hover:text-app-status-danger"
-                      aria-label="حذف المكوّن"
+                      aria-label="حذف المادة"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -671,8 +755,8 @@ export const NewAssemblyOrderPage: React.FC = () => {
               ))}
               {lines.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-app-label-secondary">
-                    لا توجد مكونات — أضف مكوّناً.
+                  <td colSpan={9} className="px-4 py-8 text-center text-app-label-secondary">
+                    لا توجد مواد — أضف مادة.
                   </td>
                 </tr>
               )}
@@ -682,17 +766,16 @@ export const NewAssemblyOrderPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-app-separator bg-app-bg-secondary p-3 text-xs">
           <span className="text-app-label-secondary">
-            تكلفة اللوتات المختارة ({formatNumber(pickedLines)} من {formatNumber(lines.length)} سطر):{" "}
-            <span className="font-mono font-bold text-app-label-primary">{formatNumber(pickedCost)} د.ل</span>
-            {orderQtyValid && pickedLines === lines.length && lines.length > 0 && (
+            إجمالي المواد:{" "}
+            <span className="font-mono font-bold text-app-label-primary">{total === null ? "عند الإتمام" : `${formatNumber(total)} د.ل`}</span>
+            {Math.abs(variance) >= 0.005 && (
               <>
-                {" "}— للوحدة: <span className="font-mono font-bold text-app-label-primary">{formatNumber(pickedCost / orderQty, { maximumFractionDigits: 4 })} د.ل</span>
+                {" "}— الفرق المتوقع عن التكلفة الفعلية (حساب 52):{" "}
+                <span className="font-mono font-bold text-app-status-warning">{formatNumber(variance)} د.ل</span>
               </>
             )}
           </span>
-          <span className="text-[10px] text-app-label-tertiary">
-            التكلفة الفعلية تُحسب عند الإتمام من لوتات الصرف، والأسطر التلقائية تأخذ الأقدم المطابق.
-          </span>
+          <span className="text-[10px] text-app-label-tertiary">أجور العمل تُسجَّل على المسودة وتُضاف إلى تكلفة المنتجات.</span>
         </div>
       </div>
 
@@ -732,7 +815,7 @@ export const NewAssemblyOrderPage: React.FC = () => {
         )}
         <button
           type="button"
-          onClick={() => navigate("/furniture/assembly")}
+          onClick={() => navigate("/manufacturing-invoices")}
           className="rounded-xl border border-app-separator bg-app-bg-primary px-4 py-2 text-xs font-semibold text-app-label-secondary hover:bg-app-fill-f1 transition-colors"
         >
           تراجع
@@ -744,7 +827,7 @@ export const NewAssemblyOrderPage: React.FC = () => {
           className="flex items-center gap-2 rounded-xl bg-app-accent px-5 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Save className="h-4 w-4" />
-          {create.isPending ? "جاري الحفظ..." : "فتح أمر التجميع"}
+          {create.isPending ? "جاري الحفظ..." : "فتح فاتورة التصنيع"}
         </button>
       </div>
     </div>
