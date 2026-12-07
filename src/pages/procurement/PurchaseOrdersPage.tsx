@@ -547,7 +547,12 @@ export const PurchaseOrdersPage: React.FC = () => {
       case "complete":
         return <span className="rounded-full bg-app-status-positive/25 px-2.5 py-1 text-[10px] font-extrabold text-app-status-positive">مكتمل ومحسوب</span>;
       default:
-        return <span className="rounded-full bg-app-bg-secondary px-2.5 py-1 text-[10px] font-bold text-app-label-secondary">{status}</span>;
+        // Every other stage reads as its lifecycle label, never the raw code.
+        return (
+          <span className="rounded-full bg-app-bg-secondary px-2.5 py-1 text-[10px] font-bold text-app-label-secondary">
+            {STAGES.find((stage) => stage.key === status)?.label ?? status}
+          </span>
+        );
     }
   }, []);
 
@@ -1246,9 +1251,7 @@ export const PurchaseOrdersPage: React.FC = () => {
                     <Package className="h-3.5 w-3.5 text-app-accent" />
                     مسار الأمر المحلي
                   </h4>
-                  <span className="text-[10px] font-mono uppercase text-app-label-secondary">
-                    {selectedOrder.status}
-                  </span>
+                  {getStatusBadge(selectedOrder.status)}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -1891,7 +1894,10 @@ export const PurchaseOrdersPage: React.FC = () => {
 
               {selectedOrder.status === "received" && (
                 <div className="flex items-center justify-between">
-                  <p className="text-xs text-app-label-secondary">إغلاق وتكتمل التكاليف الرأسمالية كاملة</p>
+                  <p className="text-xs text-app-label-secondary">
+                    البضاعة دخلت المخزن عند الاستلام بتكلفة المورد. الإغلاق يضيف التكاليف الإضافية (الشحن، الجمارك…)
+                    على تكلفة الأصناف — بعد اعتماد كل تكلفة وتأكيد دفعها.
+                  </p>
                   <button
                     onClick={() => handleApplyTransition("complete")}
                     disabled={createOrderMutation.isPending || transitionMutation.isPending}

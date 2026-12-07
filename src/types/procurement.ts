@@ -49,6 +49,8 @@ export interface Supplier {
   entity_id?: string | null;
   /** W5-07: read from the entity; a shared entity keeps its own tax number. */
   tax_number?: string | null;
+  /** The once-only opening balance has been posted to the ledger. */
+  opening_balance_posted?: boolean;
   record_version?: number;
   created_at?: string;
   updated_at?: string;

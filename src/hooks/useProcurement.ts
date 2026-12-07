@@ -5,6 +5,7 @@ import {
   createSupplier,
   updateSupplier,
   mergeSupplier,
+  postSupplierOpeningBalance,
   getPurchaseOrders,
   getPurchaseOrder,
   createPurchaseOrder,
@@ -79,6 +80,21 @@ export function useUpdateSupplier() {
 }
 
 /** W5-07: merge a duplicate supplier into another; its orders, cheques and account move to the target. */
+export function usePostSupplierOpeningBalance() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, amount, entryDate }: { id: string; amount: number; entryDate?: string }) =>
+      postSupplierOpeningBalance(id, amount, entryDate),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["suppliers"] });
+      qc.invalidateQueries({ queryKey: ["partnerBalances"] });
+      qc.invalidateQueries({ queryKey: ["partnerStatement"] });
+      qc.invalidateQueries({ queryKey: ["journalEntries"] });
+      qc.invalidateQueries({ queryKey: ["accounts"] });
+    },
+  });
+}
+
 export function useMergeSupplier() {
   const qc = useQueryClient();
   return useMutation({

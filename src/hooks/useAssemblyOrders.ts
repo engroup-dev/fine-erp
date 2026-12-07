@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   assemblyOrdersApi,
   AssemblyOrder,
+  AssemblyLaborLogInput,
   AssemblyOrderListParams,
   CreateAssemblyOrderPayload,
 } from "../api/endpoints/assemblyOrders";
@@ -155,6 +156,25 @@ export function useCreateAssemblyOrder() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: CreateAssemblyOrderPayload) => (await assemblyOrdersApi.create(data)).data,
+    onSuccess: (order) => storeOrder(queryClient, order),
+  });
+}
+
+/** FUR-06: log workshop hours on a draft order (costed at the role's rate on the work date). */
+export function useAddAssemblyLabor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: AssemblyLaborLogInput }) =>
+      (await assemblyOrdersApi.addLabor(id, data)).data,
+    onSuccess: (order) => storeOrder(queryClient, order),
+  });
+}
+
+export function useRemoveAssemblyLabor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, logId }: { id: string; logId: string }) =>
+      (await assemblyOrdersApi.removeLabor(id, logId)).data,
     onSuccess: (order) => storeOrder(queryClient, order),
   });
 }

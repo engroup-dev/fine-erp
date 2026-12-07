@@ -5,6 +5,7 @@ import { useAssemblyOrder, useCancelAssemblyOrder, useCompleteAssemblyOrder } fr
 import { usePermissions } from "../../hooks/usePermissions";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { AssemblyOrderPrintDialog } from "../../components/print/AssemblyOrderDocument";
+import { AssemblyLaborSection } from "./AssemblyLaborSection";
 import { toast } from "../../stores/toastStore";
 import { UOM_LABELS } from "../../api/endpoints/inventory";
 import { formatDateTime, formatNumber } from "../../lib/utils/format";
@@ -163,7 +164,11 @@ export const AssemblyOrderDetailPage: React.FC = () => {
         <div className="rounded-xl border border-app-separator bg-app-bg-primary p-3">
           <div className="text-[11px] text-app-label-secondary">التكلفة الإجمالية</div>
           <div className="font-mono text-sm font-bold text-app-label-primary">{money(s.total_cost)}</div>
-          {s.total_cost !== null && <div className="text-[10px] text-app-label-tertiary">مدين 1134 / دائن حسابات المكونات</div>}
+          {s.total_cost !== null && (
+            <div className="text-[10px] text-app-label-tertiary">
+              مواد {money(s.materials_cost ?? s.total_cost)} + أجور {money(s.labor_cost ?? 0)} — مدين 1134 / دائن المكونات و58
+            </div>
+          )}
         </div>
         <div className="rounded-xl border border-app-separator bg-app-bg-primary p-3">
           <div className="text-[11px] text-app-label-secondary">تكلفة الوحدة</div>
@@ -243,12 +248,14 @@ export const AssemblyOrderDetailPage: React.FC = () => {
                 <td colSpan={6} className="px-3 py-2 text-end">
                   إجمالي تكلفة المكونات
                 </td>
-                <td className="px-3 py-2 text-end font-mono">{money(s.total_cost)}</td>
+                <td className="px-3 py-2 text-end font-mono">{money(s.materials_cost ?? s.total_cost)}</td>
               </tr>
             </tfoot>
           )}
         </table>
       </div>
+
+      <AssemblyLaborSection order={order} canEdit={canEdit} />
 
       <AssemblyOrderPrintDialog order={isPrintOpen ? order : null} onClose={() => setIsPrintOpen(false)} />
 

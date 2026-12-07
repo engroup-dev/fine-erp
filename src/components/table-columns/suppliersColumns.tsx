@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Building, Building2, FileText, GitMerge, MapPin, Pencil } from "lucide-react";
+import { Building, Building2, FileText, GitMerge, Landmark, MapPin, Pencil } from "lucide-react";
 import { ColumnDef } from "../ui/DataTable";
 import { Supplier } from "../../types/procurement";
 
@@ -8,9 +8,11 @@ export interface UseSuppliersColumnsArgs {
   onViewStatement?: (supplier: Supplier) => void;
   /** W5-07: merge this supplier into another of its unit. */
   onMerge?: (supplier: Supplier) => void;
+  /** Post the supplier's once-only opening balance (owner / accounting manager). */
+  onOpeningBalance?: (supplier: Supplier) => void;
 }
 
-export function useSuppliersColumns({ onEdit, onViewStatement, onMerge }: UseSuppliersColumnsArgs = {}): ColumnDef<Supplier, unknown>[] {
+export function useSuppliersColumns({ onEdit, onViewStatement, onMerge, onOpeningBalance }: UseSuppliersColumnsArgs = {}): ColumnDef<Supplier, unknown>[] {
   return useMemo<ColumnDef<Supplier, unknown>[]>(
     () => [
       {
@@ -112,6 +114,20 @@ export function useSuppliersColumns({ onEdit, onViewStatement, onMerge }: UseSup
                 <FileText className="w-3.5 h-3.5 text-app-accent" />
                 <span>كشف حساب</span>
               </button>
+              {onOpeningBalance && !supplier.opening_balance_posted && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpeningBalance(supplier);
+                  }}
+                  className="flex items-center gap-1 rounded-lg border border-app-separator px-2.5 py-1 text-xs font-semibold text-app-label-secondary hover:border-app-accent hover:text-app-accent hover:bg-app-accent-subtle transition-colors"
+                  title="ترحيل الرصيد القائم مع المورد قبل بدء العمل على المنظومة"
+                >
+                  <Landmark className="w-3.5 h-3.5" />
+                  <span>رصيد افتتاحي</span>
+                </button>
+              )}
               {onMerge && (
                 <button
                   type="button"
@@ -143,6 +159,6 @@ export function useSuppliersColumns({ onEdit, onViewStatement, onMerge }: UseSup
         },
       },
     ],
-    [onEdit, onViewStatement, onMerge]
+    [onEdit, onViewStatement, onMerge, onOpeningBalance]
   );
 }

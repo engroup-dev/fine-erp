@@ -27,6 +27,7 @@ import {
   isPrivateSupplierEntity,
 } from "./SupplierPartyFields";
 import { SupplierMergeDialog } from "./SupplierMergeDialog";
+import { SupplierOpeningBalanceDialog } from "./SupplierOpeningBalanceDialog";
 
 export const SuppliersPage: React.FC = () => {
   const { data: suppliers = [], isLoading, error: queryError, refetch } = useSuppliers();
@@ -38,9 +39,11 @@ export const SuppliersPage: React.FC = () => {
   const companyWide = useIsCompanyWide();
   const user = useAuthStore((s) => s.user);
   const currentUnitId = useServerConfigStore((s) => s.operatingUnitId);
-  const { hasPermission } = usePermissions();
+  const { hasPermission, hasRole } = usePermissions();
   // A merge is a write (the API sends it through edit-procurement).
   const canEdit = hasPermission("edit-procurement");
+  // Opening balances post to the ledger: the owner or an accounting manager, as with manual entries.
+  const canPostOpening = hasRole(["owner", "accounting-manager"]);
 
   // W5-07: the API refuses a supplier in a unit the caller holds no role in
   // (SUPPLIER_UNIT_FORBIDDEN), so the form offers only the caller's units, or
@@ -93,6 +96,7 @@ export const SuppliersPage: React.FC = () => {
 
   // W5-07: merge dialog (source = the duplicate that disappears).
   const [mergeSource, setMergeSource] = useState<Supplier | null>(null);
+  const [openingSupplier, setOpeningSupplier] = useState<Supplier | null>(null);
   const [mergeTargetId, setMergeTargetId] = useState<string | null>(null);
   const [editCoaAction, setEditCoaAction] = useState<CoaAction>("none");
   const [editSelectedAccountId, setEditSelectedAccountId] = useState<string | null>(null);
@@ -399,6 +403,7 @@ export const SuppliersPage: React.FC = () => {
     onEdit: handleOpenEditModal,
     onViewStatement: handleOpenStatement,
     onMerge: canEdit ? (supplier) => handleOpenMerge(supplier) : undefined,
+    onOpeningBalance: canPostOpening ? setOpeningSupplier : undefined,
   });
   const tableData = useMemo(() => suppliers, [suppliers]);
   const suppliersTable = useDataTable({
@@ -805,6 +810,8 @@ export const SuppliersPage: React.FC = () => {
           setMergeTargetId(null);
         }}
       />
+
+      <SupplierOpeningBalanceDialog supplier={openingSupplier} onClose={() => setOpeningSupplier(null)} />
 
       {/* Statement of Account Dialog */}
       {statementSupplier && (

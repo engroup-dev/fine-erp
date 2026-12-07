@@ -855,8 +855,21 @@ export interface RestockRequest {
   status: "pending_approval" | "approved" | "rejected" | "fulfilled";
   requesting_unit?: { id: string; name: string };
   source_unit?: { id: string; name: string };
+  /** Optional named stores; empty means "anywhere in the source unit" / "the unit's first warehouse". */
+  source_warehouse_id?: string | null;
+  destination_warehouse_id?: string | null;
+  source_warehouse?: { id: string; name: string } | null;
+  destination_warehouse?: { id: string; name: string } | null;
   lines?: { id: string; inventory_item_id: string; quantity: number; inventory_item?: { name: string; code: string } }[];
   created_at: string;
+}
+
+/** A store of one unit as a restock may name it — a sub-warehouse labelled "Parent / Child". */
+export interface RestockWarehouseOption {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  path: string;
 }
 
 export const restockApi = {
@@ -866,9 +879,16 @@ export const restockApi = {
   create: (data: {
     request_number: string;
     source_unit_id: string;
+    source_warehouse_id?: string | null;
+    destination_warehouse_id?: string | null;
     notes?: string;
     lines: { inventory_item_id: string; quantity: number }[];
   }) => apiClient.post<RestockRequest>("/internal-restock-requests", data),
+
+  unitWarehouses: (unitId: string) =>
+    apiClient
+      .get<{ data: RestockWarehouseOption[] }>(`/internal-restock-requests/unit-warehouses/${unitId}`)
+      .then((r) => r.data.data),
 
   approve: (id: string) => apiClient.put<RestockRequest>(`/internal-restock-requests/${id}/approve`),
   reject: (id: string) => apiClient.put<RestockRequest>(`/internal-restock-requests/${id}/reject`),
