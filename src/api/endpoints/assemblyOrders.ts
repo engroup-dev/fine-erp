@@ -108,11 +108,36 @@ export interface AssemblyOrder extends AssemblyOrderListItem {
   finished_stock_lots: AssemblyLotRef[];
   journal_entry?: { id: string; reference: string | null; entry_date: string } | null;
   lines: AssemblyOrderLine[];
+  /** FUR-06: workshop hours logged on the order, each at its role's rate on the work date. */
+  labor_logs?: AssemblyLaborLog[];
   summary: {
     lines_total: number;
     total_cost: number | null;
     unit_cost: number | null;
+    /** A draft's labour so far; a completed order's labour as costed into the product. */
+    labor_cost?: number | null;
+    materials_cost?: number | null;
   };
+}
+
+export interface AssemblyLaborLog {
+  id: string;
+  employee_id: string | null;
+  employee_name: string | null;
+  role: string;
+  work_date: string;
+  hours: number | string;
+  hourly_rate: number | string;
+  amount: number | string;
+  notes: string | null;
+}
+
+export interface AssemblyLaborLogInput {
+  role?: string | null;
+  employee_id?: string | null;
+  work_date: string;
+  hours: number;
+  notes?: string | null;
 }
 
 export interface AssemblyOrderListParams {
@@ -160,6 +185,12 @@ export const assemblyOrdersApi = {
 
   cancel: (id: string, recordVersion?: number) =>
     apiClient.post<AssemblyOrder>(`/assembly-orders/${id}/cancel`, { record_version: recordVersion }),
+
+  addLabor: (id: string, data: AssemblyLaborLogInput) =>
+    apiClient.post<AssemblyOrder>(`/assembly-orders/${id}/labor-logs`, data),
+
+  removeLabor: (id: string, logId: string) =>
+    apiClient.delete<AssemblyOrder>(`/assembly-orders/${id}/labor-logs/${logId}`),
 };
 
 /** Assembly order refusals (AssemblyOrderService and the ledger it posts to) in the user's language. */
@@ -168,6 +199,7 @@ export const ASSEMBLY_ERROR_MESSAGE: Record<string, string> = {
   ASSEMBLY_NOT_FINISHED_GOOD: "المنتج المختار ليس منتج أثاث تاماً — أمر التجميع ينتج أصناف «منتج أثاث تام» فقط.",
   ASSEMBLY_ITEM_DELETED: "حُذف المنتج النهائي لهذا الأمر، فلا يمكن تجميعه — ألغِ الأمر.",
   ASSEMBLY_NO_COMPONENTS: "أمر التجميع يحتاج مكوّناً واحداً على الأقل.",
+  ASSEMBLY_NOT_DRAFT: "تُسجَّل ساعات العمل على أمر التجميع وهو مسودة فقط.",
   ASSEMBLY_COMPONENT_IS_PRODUCT: "لا يكون المنتج مكوّناً لنفسه — احذف سطر المنتج من المكونات.",
   ASSEMBLY_LOT_REJECTED: "أحد اللوتات المختارة لم يعد مخزوناً متاحاً لهذا المكوّن في مخازن الوحدة (ربما استُهلك أو حُجز، أو من تشغيلة إنتاج غير مغلقة) — اختر لوتاً آخر أو اتركه للاختيار التلقائي.",
   ASSEMBLY_LOT_SIZE_MISMATCH: "مقاس اللوت المختار لا يطابق مقاس المكوّن.",

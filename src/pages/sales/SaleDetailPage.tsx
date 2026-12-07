@@ -21,6 +21,7 @@ import { StatusBadge } from "../../components/ui/StatusBadge";
 import { toast } from "../../stores/toastStore";
 import { SaleInvoiceDialog, DeliveryNoteDialog } from "../../components/print/SalesDocuments";
 import { InstallmentScheduleSection } from "../../components/sales/InstallmentSchedule";
+import { SaleCostBreakdown } from "../../components/sales/SaleCostBreakdown";
 
 /** Backend-generated override reasons, in the user's language (PriceFloorGuard writes these in English). */
 const PRICE_OVERRIDE_REASON_LABEL: Record<string, string> = {
@@ -37,6 +38,8 @@ export const SaleDetailPage: React.FC = () => {
   const canCreateReturns = hasRole(SALES_RETURN_ROLES) && hasPermission("create-sales-returns");
   // W5-08: POST /sales/{id}/installment-plan sits in the POS group (create-sales for writes).
   const canAddInstallmentPlan = hasPermission("create-sales");
+  // The cost breakdown is a report (GET /reports/…, view-accounting): same gate as the margin report.
+  const canSeeCost = hasPermission("view-accounting");
 
   const { data: sale, isLoading } = useSale(saleId);
   const { data: treasuries = [] } = usePaymentAccounts();
@@ -518,6 +521,8 @@ export const SaleDetailPage: React.FC = () => {
           )}
         </table>
       </div>
+
+      {canSeeCost && <SaleCostBreakdown saleId={sale.id} />}
 
       {saleReturns.length > 0 && (
         <div className="rounded-2xl border border-app-separator bg-app-bg-primary shadow-sm overflow-hidden">

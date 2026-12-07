@@ -6,6 +6,8 @@ import { useRestockRequests, useCreateRestock, useRestockAction } from "../../ho
 import { useAllInventoryItems } from "../../hooks/useInventory";
 import { getOperatingUnits } from "../../api/endpoints/operatingUnits";
 import { apiErrorMessage } from "../../api/endpoints/production";
+import { restockApi, RestockWarehouseOption } from "../../api/endpoints/sales";
+import { useServerConfigStore } from "../../stores/serverConfigStore";
 import { SearchableSelect } from "../../components/ui/SearchableSelect";
 import { InventoryItem } from "../../api/endpoints/inventory";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose, DialogBody, DialogFooter } from "../../components/ui/Dialog";
@@ -40,11 +42,29 @@ const STATUS_LABEL: Record<string, string> = {
   fulfilled: "تم التنفيذ",
 };
 
+/** A sub-store names its parent; a top-level store says so. */
+const warehouseSubLabel = (w: RestockWarehouseOption): string =>
+  w.parent_id ? `مخزن فرعي ضمن ${w.path.slice(0, Math.max(0, w.path.length - w.name.length - 3))}` : "مخزن رئيسي";
+
 export const RestockRequestsPage: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestNumber, setRequestNumber] = useState("");
   const [sourceUnitId, setSourceUnitId] = useState("");
+  const [sourceWarehouseId, setSourceWarehouseId] = useState("");
+  const [destinationWarehouseId, setDestinationWarehouseId] = useState("");
+  const currentUnitId = useServerConfigStore((s) => s.operatingUnitId);
+  // Either side may name a specific store, a sub-warehouse included.
+  const { data: sourceWarehouses = [] } = useQuery({
+    queryKey: ["restockUnitWarehouses", sourceUnitId],
+    queryFn: () => restockApi.unitWarehouses(sourceUnitId),
+    enabled: Boolean(sourceUnitId),
+  });
+  const { data: destinationWarehouses = [] } = useQuery({
+    queryKey: ["restockUnitWarehouses", currentUnitId],
+    queryFn: () => restockApi.unitWarehouses(currentUnitId as string),
+    enabled: Boolean(currentUnitId),
+  });
   const [lines, setLines] = useState([{ key: "1", item: "", qty: "1" }]);
   const [prefilledItems, setPrefilledItems] = useState<ItemOption[]>([]);
   const location = useLocation();
@@ -95,12 +115,16 @@ export const RestockRequestsPage: React.FC = () => {
       {
         request_number: requestNumber,
         source_unit_id: sourceUnitId,
+        source_warehouse_id: sourceWarehouseId || null,
+        destination_warehouse_id: destinationWarehouseId || null,
         lines: lines.map((l) => ({ inventory_item_id: l.item, quantity: num(l.qty) })),
       },
       {
         onSuccess: () => {
           setShowForm(false);
           setRequestNumber("");
+          setSourceWarehouseId("");
+          setDestinationWarehouseId("");
           setLines([{ key: "1", item: "", qty: "1" }]);
         },
         onError: (err) => fail(err, "تعذّر إنشاء الطلب."),
@@ -146,7 +170,9 @@ export const RestockRequestsPage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="font-mono font-bold text-app-accent text-sm">{r.request_number}</span>
                   <span className="text-xs text-app-label-secondary">
-                    {r.requesting_unit?.name} ← {r.source_unit?.name}
+                    {r.requesting_unit?.name}
+                    {r.destination_warehouse ? ` (${r.destination_warehouse.name})` : ""} ← {r.source_unit?.name}
+                    {r.source_warehouse ? ` (${r.source_warehouse.name})` : ""}
                   </span>
                   <span className={`px-2 py-1 text-xs font-semibold rounded-full ${STATUS_STYLE[r.status] ?? ""}`}>
                     {STATUS_LABEL[r.status] ?? r.status.replace(/_/g, " ")}
@@ -222,12 +248,45 @@ export const RestockRequestsPage: React.FC = () => {
                   value={
                     units?.find((u) => u.id === sourceUnitId) ?? null
                   }
-                  onChange={(u) => setSourceUnitId(u ? u.id : "")}
+                  onChange={(u) => {
+                    setSourceUnitId(u ? u.id : "");
+                    setSourceWarehouseId("");
+                  }}
                   getOptionId={(u) => u.id}
                   getOptionLabel={(u) => u.name}
                   placeholder="الطلب من وحدة…"
                   required
                 />
+              </div>
+              {/* Full width: store paths ("Parent / Sub-store") are long and must stay readable. */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-app-label-secondary mb-1">من مخزن (اختياري)</label>
+                  <SearchableSelect<RestockWarehouseOption>
+                    options={sourceWarehouses}
+                    value={sourceWarehouses.find((w) => w.id === sourceWarehouseId) ?? null}
+                    onChange={(w) => setSourceWarehouseId(w ? w.id : "")}
+                    getOptionId={(w) => w.id}
+                    getOptionLabel={(w) => w.name}
+                    getOptionSubLabel={warehouseSubLabel}
+                    getOptionSearchText={(w) => w.path}
+                    placeholder={sourceUnitId ? "أي مخزن في الوحدة" : "اختر الوحدة أولاً"}
+                    disabled={!sourceUnitId}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-app-label-secondary mb-1">إلى مخزن (اختياري)</label>
+                  <SearchableSelect<RestockWarehouseOption>
+                    options={destinationWarehouses}
+                    value={destinationWarehouses.find((w) => w.id === destinationWarehouseId) ?? null}
+                    onChange={(w) => setDestinationWarehouseId(w ? w.id : "")}
+                    getOptionId={(w) => w.id}
+                    getOptionLabel={(w) => w.name}
+                    getOptionSubLabel={warehouseSubLabel}
+                    getOptionSearchText={(w) => w.path}
+                    placeholder="المخزن الرئيسي للوحدة"
+                  />
+                </div>
               </div>
 
               {lines.map((l) => (

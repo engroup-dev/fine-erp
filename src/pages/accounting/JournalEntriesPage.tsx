@@ -625,11 +625,12 @@ export const JournalEntriesPage: React.FC = () => {
                         onChange={(a) =>
                           patchLine(l.key, {
                             account_code: a ? a.account_code : "",
+                            // A client's own sub-account names its client; the server
+                            // tags the line the same way if the client isn't loaded here.
                             client_id:
-                              a &&
-                              receivableCodes.has(a.account_code) &&
-                              clients.some((c) => c.id === l.client_id && clientFitsAccount(c, a.id))
-                                ? l.client_id
+                              a && receivableCodes.has(a.account_code)
+                                ? clients.find((c) => c.account_id === a.id)?.id ??
+                                  (clients.some((c) => c.id === l.client_id && clientFitsAccount(c, a.id)) ? l.client_id : "")
                                 : "",
                             employee_id: a && advanceCodes.has(a.account_code) ? l.employee_id : "",
                             legacy_clear: a && advanceCodes.has(a.account_code) ? l.legacy_clear : false,

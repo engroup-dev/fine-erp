@@ -63,6 +63,18 @@ export const mergeSupplier = async (id: string, targetId: string): Promise<Merge
   return response.data;
 };
 
+/**
+ * What was owed to the supplier (positive) or advanced to it (negative) before
+ * go-live. Posts once on the supplier's own account against opening balances (34).
+ */
+export const postSupplierOpeningBalance = async (id: string, amount: number, entryDate?: string): Promise<Supplier> => {
+  const response = await apiClient.post<{ data: Supplier }>(`/suppliers/${id}/opening-balance`, {
+    amount,
+    ...(entryDate ? { entry_date: entryDate } : {}),
+  });
+  return response.data.data;
+};
+
 /** W5-07: the supplier refusals, in Arabic. */
 export const SUPPLIER_ERROR_MESSAGE: Record<string, string> = {
   SUPPLIER_DUPLICATE: "يوجد مورد مشابه في هذه الوحدة (بالاسم أو الرقم الضريبي أو الجهة نفسها).",

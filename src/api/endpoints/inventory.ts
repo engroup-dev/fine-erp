@@ -191,6 +191,10 @@ export interface WarehouseStockSummaryRow {
   avg_unit_cost: number;
   total_value: number;
   lots_count: number;
+  /** The item's list prices (item settings), beside the actual average cost above. */
+  wholesale_price?: number | null;
+  selling_price?: number | null;
+  standard_cost?: number | null;
 }
 
 export interface WarehouseStockSummary {
