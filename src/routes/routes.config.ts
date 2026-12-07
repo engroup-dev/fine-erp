@@ -20,6 +20,7 @@ import {
   Droplets,
   FileSpreadsheet,
   Factory,
+  ClipboardList,
   Layers,
   LayoutGrid,
   ListTree,
@@ -46,7 +47,6 @@ import {
   ClipboardCheck,
   Gauge,
   Hourglass,
-  Sofa,
 } from "lucide-react";
 
 export interface AppNavItem {
@@ -192,11 +192,24 @@ export const STOCK_COUNT_APPROVER_ROLES = ["owner", "admin", "accounting-manager
 export const STOCK_COUNT_ROLES = [...STOCK_COUNT_COUNTER_ROLES, "accounting-manager"];
 
 /**
- * Furniture assembly orders (W4-07, decision #12): the roles the API lets in
- * (owner and admin always pass). Reading needs view-furniture, opening an
- * order create-furniture, completing or cancelling it edit-furniture.
+ * Manufacturing invoices (assembly orders): the roles the API lets in (owner
+ * and admin always pass). Reading needs view-manufacturing-invoices, opening
+ * one create-, completing or cancelling it edit-manufacturing-invoices. The
+ * furniture slugs are accepted too: a session opened before the update holds
+ * only those, and the API still has the last word.
  */
-export const FURNITURE_ROLES = ["owner", "admin", "furniture-manager", "assembler"];
+export const MANUFACTURING_INVOICE_ROLES = [
+  "owner",
+  "admin",
+  "unit_manager",
+  "manager",
+  "foam-manager",
+  "foam-operator",
+  "cutter-manager",
+  "cutter-operator",
+  "furniture-manager",
+  "assembler",
+];
 
 export const navItems: AppNavItem[] = [
   { id: "dashboard", path: "/", label: "لوحة التحكم", icon: LayoutGrid },
@@ -226,7 +239,7 @@ export const navItems: AppNavItem[] = [
     allowedRoles: ["owner", "admin", "foam-manager", "foam-operator", "unit_manager", "manager"],
     permission: "view-foam",
   },
-  { id: "assembly-orders", path: "/furniture/assembly", label: "أوامر التجميع", icon: Sofa, allowedRoles: FURNITURE_ROLES, permission: "view-furniture" },
+  { id: "assembly-orders", path: "/manufacturing-invoices", label: "فواتير التصنيع", icon: ClipboardList, allowedRoles: MANUFACTURING_INVOICE_ROLES, permission: "view-manufacturing-invoices|view-furniture" },
   { id: "cutter", path: "/cutter/orders", label: "التقطيع", icon: Scissors, allowedRoles: ["owner", "admin", "cutter-manager", "cutter-operator", "unit_manager", "manager"], permission: "view-cutting" },
   { id: "material-requests", path: "/material-requests", label: "طلبات المواد (MRs)", icon: PackageCheck, allowedRoles: ["owner", "admin", "furniture-manager", "cutter-manager", "foam-manager", "unit_manager", "manager"], permission: "view-material-requests" },
   { id: "pos", path: "/sales/pos", label: "المبيعات ونقطة البيع", icon: ShoppingCart, allowedRoles: ["owner", "admin", "store-manager", "pos-cashier", "cutter-manager", "unit_manager", "manager"], permission: "view-sales" },
@@ -321,13 +334,13 @@ export const getBreadcrumbEntries = (
     normalizedPath.startsWith("/inventory/") ||
     normalizedPath.startsWith("/manufacturing/batches/") ||
     normalizedPath.startsWith("/cutter/orders/") ||
-    normalizedPath.startsWith("/furniture/assembly/") ||
+    normalizedPath.startsWith("/manufacturing-invoices/") ||
     isSaleDetailPath ||
     normalizedPath.startsWith("/accounting/accounts/")
   ) {
     entries.push({
       path: normalizedPath,
-      label: normalizedPath === "/furniture/assembly/new" ? "أمر تجميع جديد" : dynamicLabel,
+      label: normalizedPath === "/manufacturing-invoices/new" ? "فاتورة تصنيع جديدة" : dynamicLabel,
     });
   }
 

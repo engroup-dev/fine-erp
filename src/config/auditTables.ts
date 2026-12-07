@@ -51,8 +51,9 @@ export const AUDIT_TABLE_LABELS: Record<string, string> = {
   stock_count_lines: "بنود الجرد",
   journal_entries: "قيود اليومية",
   cutter_work_orders: "أوامر التقطيع",
-  assembly_orders: "أوامر التجميع",
-  assembly_order_lines: "بنود أوامر التجميع",
+  assembly_orders: "فواتير التصنيع",
+  assembly_order_lines: "مواد فواتير التصنيع",
+  assembly_order_outputs: "منتجات فواتير التصنيع",
   internal_restock_requests: "طلبات التزويد الداخلي",
   material_requests: "طلبات المواد",
   purchase_order_items: "بنود أوامر الشراء",
@@ -80,7 +81,7 @@ const RECORD_PATHS: Record<string, (id: string) => string> = {
   sales_returns: (id) => `/sales/returns/${id}`,
   stock_counts: (id) => `/inventory/counts/${id}`,
   cutter_work_orders: (id) => `/cutter/orders/${id}`,
-  assembly_orders: (id) => `/furniture/assembly/${id}`,
+  assembly_orders: (id) => `/manufacturing-invoices/${id}`,
 };
 
 /** The page a logged record opens on, or null when its table has none. */

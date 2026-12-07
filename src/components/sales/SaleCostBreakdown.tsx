@@ -77,7 +77,7 @@ export const SaleCostBreakdown: React.FC<{ saleId: string }> = ({ saleId }) => {
                   <span className="font-mono text-[10px] text-app-label-tertiary">{item.item?.code}</span>
                   {item.assembly_orders.length > 0 && (
                     <span className="ms-2 text-[10px] font-normal text-app-label-secondary">
-                      من أمر التجميع {item.assembly_orders.join("، ")}
+                      من فاتورة التصنيع {item.assembly_orders.join("، ")}
                     </span>
                   )}
                 </div>
