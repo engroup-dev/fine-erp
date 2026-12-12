@@ -31,9 +31,12 @@ export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ ac
   const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const companyWide = useIsCompanyWide();
-  const [includeChildren, setIncludeChildren] = useState(false);
+  // User note (Dec 10, 2026): a header account's statement is its sub-accounts' — the 1212
+  // banks header has no entries of its own, so it opens with them included unless switched off.
+  const [includeChildrenChoice, setIncludeChildrenChoice] = useState<boolean | null>(null);
 
   const { data: account, isLoading: accountLoading } = useAccount(accountId);
+  const includeChildren = includeChildrenChoice ?? Boolean(account?.has_children);
 
   const { data: ledger, isLoading: ledgerLoading } = useAccountLedger(accountId, {
     page,
@@ -72,7 +75,7 @@ export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ ac
     setTo("");
     setSelectedCurrency("");
     setPage(1);
-    setIncludeChildren(false);
+    setIncludeChildrenChoice(null);
   };
 
   const currency = account?.currency ?? "LYD";
@@ -313,7 +316,7 @@ export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ ac
                 type="checkbox"
                 checked={includeChildren}
                 onChange={(e) => {
-                  setIncludeChildren(e.target.checked);
+                  setIncludeChildrenChoice(e.target.checked);
                   setPage(1);
                 }}
                 className="rounded border-app-separator text-app-accent focus:ring-app-accent"
@@ -339,7 +342,7 @@ export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ ac
             <Printer className="h-3.5 w-3.5" /> كشف حساب
           </button>
 
-          {(searchTerm || from || to || includeChildren || selectedCurrency) && (
+          {(searchTerm || from || to || includeChildrenChoice !== null || selectedCurrency) && (
             <button
               type="button"
               onClick={handleResetFilters}

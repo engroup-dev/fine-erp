@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { DataTable, useDataTable } from "../../components/ui/DataTable";
 import { useJournalLinesColumns } from "../../components/table-columns/journalLinesColumns";
 import { EMPLOYEE_ADVANCES_ROOT_CODE, accountSubtreeIds, leafAccounts } from "../../lib/utils/coa";
+import { debitsFirst, journalSidePrefix } from "../../lib/utils/journalSides";
 
 const num = (v: string): number => {
   const n = Number(v);
@@ -35,9 +36,12 @@ const RECEIVABLE_ROOT_CODE = "122";
 /** One journal entry laid out as a printed voucher table (FR-FREP-014). */
 const EntryPrintTable: React.FC<{ entry: JournalEntry }> = ({ entry }) => (
   <PrintTable head={["الحساب", "الوحدة", "البيان", "مدين", "دائن"]}>
-    {(entry.lines ?? []).map((line) => (
+    {debitsFirst(entry.lines ?? []).map((line) => (
       <tr key={line.id}>
-        <Cell><span className="font-mono">{line.account?.account_code}</span> {line.account?.name}</Cell>
+        <Cell className={Number(line.debit) > 0 ? undefined : "ps-6"}>
+          <span className="font-bold">{journalSidePrefix(line)}</span>{" "}
+          <span className="font-mono">{line.account?.account_code}</span> {line.account?.name}
+        </Cell>
         <Cell>{line.operating_unit?.name ?? ""}</Cell>
         <Cell>{line.memo ?? ""}</Cell>
         <Cell className="text-end font-mono">
@@ -145,12 +149,13 @@ const calcLydAmount = (original: string, rate: string): string => {
 /** The debit/credit breakdown shown inside an expanded journal entry row. */
 const JournalLinesTable: React.FC<{ lines: JournalLine[] }> = ({ lines }) => {
   const columns = useJournalLinesColumns();
+  const sortedLines = useMemo(() => debitsFirst(lines), [lines]);
 
   const table = useDataTable({
     // One CSV button per grid: the page's own CSV button exports every line (all=1).
     enableExport: false,
     columns,
-    data: lines,
+    data: sortedLines,
     enableSorting: false,
     enableGlobalFilter: false,
     enablePagination: false,
