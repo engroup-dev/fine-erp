@@ -2,7 +2,7 @@
   "name": "fine-desktop",
   "productName": "Fine ERP",
   "desktopName": "fine-erp",
-  "version": "1.0.59",
+  "version": "1.0.60",
   "description": "My Electron application description",
   "main": ".vite/build/main.js",
   "private": true,
