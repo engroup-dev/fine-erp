@@ -267,7 +267,9 @@ export const TreasuryTransfersPage: React.FC = () => {
       },
       {
         id: "from_cash_account",
-        header: "من",
+        // User note (Dec 10, 2026): in a journal «من ح/» is the debit side; a transfer's source
+        // is credited, so the column says which side it is instead of a bare «من».
+        header: "المحوَّل منها (دائن)",
         meta: { exportValue: (t) => t.from_cash_account?.name },
         cell: ({ row }) => (
           <span className="text-xs font-medium text-app-label-primary">
@@ -277,7 +279,7 @@ export const TreasuryTransfersPage: React.FC = () => {
       },
       {
         id: "to_cash_account",
-        header: "إلى",
+        header: "المحوَّل إليها (مدين)",
         meta: { exportValue: (t) => t.to_cash_account?.name },
         cell: ({ row }) => (
           <span className="text-xs font-medium text-app-label-primary">

@@ -296,7 +296,10 @@ export const ChartOfAccountsPage: React.FC = () => {
   const [detailsAccountId, setDetailsAccountId] = useState<string | null>(null);
   // (removed) reparentAccountId state — reparenting is now done inline in the edit dialog
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-  const [includeChildren, setIncludeChildren] = useState(false);
+  // A header account's movements are its sub-accounts' (user note, Dec 10, 2026), so the side
+  // panel includes them for a header until the user switches it off.
+  const [includeChildrenChoice, setIncludeChildrenChoice] = useState<boolean | null>(null);
+  const includeChildren = includeChildrenChoice ?? Boolean(selected?.has_children);
   const companyWide = useIsCompanyWide();
 
   const handleViewChange = (next: "effected" | "full") => {
@@ -305,7 +308,7 @@ export const ChartOfAccountsPage: React.FC = () => {
     setLedgerPage(1);
     setSideSearch("");
     setTreeSearch("");
-    setIncludeChildren(false);
+    setIncludeChildrenChoice(null);
   };
 
   const { hasRole } = usePermissions();
@@ -511,36 +514,38 @@ export const ChartOfAccountsPage: React.FC = () => {
             onClick={() => {
               setSelected(node.account);
               setLedgerPage(1);
+              setIncludeChildrenChoice(null);
               if (hasChildren && !isExpanded) {
                 toggleAccount(node.account.id);
               }
             }}
             className="flex-1 flex items-center gap-3 text-start min-w-0"
           >
-            <span className="font-mono font-bold text-app-accent text-xs">
+            <span className="shrink-0 font-mono font-bold text-app-accent text-xs">
               {searchTerm ? highlightMatch(node.account.account_code, searchTerm) : node.account.account_code}
             </span>
             <span
-              className={`text-xs truncate ${
+              className={`min-w-0 flex-1 text-xs truncate ${
                 node.children.length > 0 ? "font-bold" : ""
               } text-app-label-primary`}
+              title={node.account.name}
             >
               {searchTerm ? highlightMatch(node.account.name, searchTerm) : node.account.name}
             </span>
             {node.account.status === "frozen" && (
-              <span className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-app-status-info/15 text-app-status-info">
+              <span className="flex shrink-0 items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-app-status-info/15 text-app-status-info">
                 <Snowflake className="w-3 h-3" /> مجمّد
               </span>
             )}
             <span
-              className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
+              className={`shrink-0 px-2 py-0.5 text-[10px] font-bold rounded-full ${
                 TYPE_STYLE[node.account.type]
               }`}
             >
               {ACCOUNT_TYPE_LABEL[node.account.type]}
             </span>
             <span
-              className={`ms-auto font-mono text-xs ${
+              className={`shrink-0 whitespace-nowrap font-mono text-xs ${
                 node.children.length > 0 ? "font-bold text-app-label-primary" : "text-app-label-primary"
               }`}
               title={node.children.length > 0 ? "رصيد تجميعي شامل الحسابات الفرعية" : undefined}
@@ -556,7 +561,7 @@ export const ChartOfAccountsPage: React.FC = () => {
               setDetailsAccountId(node.account.id);
             }}
             title="عرض كشف الحركة والتفاصيل"
-            className="rounded-lg p-1 text-app-label-tertiary hover:bg-app-bg-secondary hover:text-app-accent"
+            className="shrink-0 rounded-lg p-1 text-app-label-tertiary hover:bg-app-bg-secondary hover:text-app-accent"
           >
             <Eye className="w-4 h-4" />
           </button>
@@ -800,7 +805,7 @@ export const ChartOfAccountsPage: React.FC = () => {
                     type="checkbox"
                     checked={includeChildren}
                     onChange={(e) => {
-                      setIncludeChildren(e.target.checked);
+                      setIncludeChildrenChoice(e.target.checked);
                       setLedgerPage(1);
                     }}
                     className="rounded border-app-separator text-app-accent focus:ring-app-accent"

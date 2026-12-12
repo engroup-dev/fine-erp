@@ -2,6 +2,9 @@ import React from "react";
 import { PrintDialog, PrintDocument } from "../print/PrintDocument";
 import type { TreasuryVoucher } from "../../api/endpoints/treasuryVouchers";
 import { formatNumber } from "../../lib/utils/format";
+import { amountInWords } from "../../lib/utils/amountInWords";
+import { describePartyBalance } from "../../lib/utils/partyBalance";
+import { useTreasuryVoucher } from "../../hooks/useTreasuryVouchers";
 
 export interface TreasuryVoucherPrintProps {
   open: boolean;
@@ -14,7 +17,13 @@ export const TreasuryVoucherPrint: React.FC<TreasuryVoucherPrintProps> = ({
   onClose,
   voucher,
 }) => {
+  // The party's ledger balance comes only with the single-voucher read (user note, Dec 10, 2026).
+  const { data: detail } = useTreasuryVoucher(open && voucher ? voucher.id : null);
+
   if (!voucher) return null;
+
+  const partyBalance = detail?.party_balance ?? null;
+  const bankReference = voucher.bank_reference ?? detail?.bank_reference ?? null;
 
   const isReceipt = voucher.kind === "receipt";
   const docTitle = isReceipt ? "سند قبض" : "سند صرف";
@@ -43,6 +52,7 @@ export const TreasuryVoucherPrint: React.FC<TreasuryVoucherPrintProps> = ({
         meta={[
           { label: "التاريخ", value: voucher.voucher_date },
           { label: "الخزينة", value: voucher.cash_account.name },
+          ...(bankReference ? [{ label: "رقم العملية المصرفية", value: bankReference }] : []),
           { label: "الطرف المقابل", value: counterPartyDisplay },
           { label: "رقم القيد", value: voucher.journal_entry?.reference ?? "—" },
         ]}
@@ -79,6 +89,10 @@ export const TreasuryVoucherPrint: React.FC<TreasuryVoucherPrintProps> = ({
               </div>
             )}
           </div>
+          <div className="mt-2 flex items-baseline gap-2 border-t border-gray-300 pt-2">
+            <span className="shrink-0 text-xs font-bold text-gray-700">المبلغ بالحروف:</span>
+            <span className="text-[13px] font-semibold">{amountInWords(voucher.amount, voucher.currency)}</span>
+          </div>
         </div>
 
         {/* Voucher Body Details */}
@@ -112,6 +126,17 @@ export const TreasuryVoucherPrint: React.FC<TreasuryVoucherPrintProps> = ({
               <span className="font-semibold text-gray-800">{voucher.cash_account.name}</span>
             </div>
           </div>
+
+          {partyBalance && (
+            <div className="flex items-baseline gap-2">
+              <span className="shrink-0 font-bold text-gray-700">
+                رصيد {partyBalance.party === "client" ? "العميل" : "المورد"} حتى {partyBalance.as_of}:
+              </span>
+              <span className="font-mono font-semibold text-gray-800">
+                {describePartyBalance(partyBalance.balance).text}
+              </span>
+            </div>
+          )}
         </div>
       </PrintDocument>
     </PrintDialog>

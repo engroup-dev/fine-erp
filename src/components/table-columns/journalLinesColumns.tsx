@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { ColumnDef } from "../ui/DataTable";
 import type { JournalLine } from "../../api/endpoints/accounting";
 import { formatNumber } from "../../lib/utils/format";
+import { journalSidePrefix } from "../../lib/utils/journalSides";
 
 export function useJournalLinesColumns(): ColumnDef<JournalLine, unknown>[] {
   return useMemo<ColumnDef<JournalLine, unknown>[]>(
@@ -9,14 +10,21 @@ export function useJournalLinesColumns(): ColumnDef<JournalLine, unknown>[] {
       {
         id: "account",
         header: "الحساب",
-        meta: { exportValue: (r) => [r.account?.account_code, r.account?.name].filter(Boolean).join(" ") },
+        meta: {
+          exportValue: (r) =>
+            [journalSidePrefix(r), r.account?.account_code, r.account?.name].filter(Boolean).join(" "),
+        },
         enableSorting: false,
-        cell: ({ row }) => (
-          <>
-            <span className="font-mono font-bold">{row.original.account?.account_code}</span>
-            <span className="ms-2 text-app-label-secondary">{row.original.account?.name}</span>
-          </>
-        ),
+        cell: ({ row }) => {
+          const isCredit = !(Number(row.original.debit) > 0) && Number(row.original.credit) > 0;
+          return (
+            <span className={isCredit ? "ps-6" : undefined}>
+              <span className="me-1.5 text-[11px] font-bold text-app-label-tertiary">{journalSidePrefix(row.original)}</span>
+              <span className="font-mono font-bold">{row.original.account?.account_code}</span>
+              <span className="ms-2 text-app-label-secondary">{row.original.account?.name}</span>
+            </span>
+          );
+        },
       },
       {
         accessorKey: "memo",

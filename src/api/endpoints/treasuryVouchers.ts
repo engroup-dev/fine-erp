@@ -35,6 +35,13 @@ export interface TreasuryVoucher {
   amount_lyd: number;
   voucher_date: string;
   payee?: string | null;
+  /** User note (Dec 10, 2026): the bank's transaction number, on bank-account vouchers. */
+  bank_reference?: string | null;
+  /**
+   * Only on the single-voucher read: the customer's or supplier's ledger
+   * balance as of the voucher date, debit minus credit (positive = owes us).
+   */
+  party_balance?: { party: "client" | "supplier"; name: string | null; balance: number; as_of: string } | null;
   description: string;
   operating_unit_id?: string | null;
   journal_entry: {
@@ -100,6 +107,8 @@ export interface CreateTreasuryVoucherPayload {
   fx_rate?: number;
   voucher_date?: string;
   payee?: string;
+  /** Required by the backend when the treasury is a bank account (BANK_REFERENCE_REQUIRED). */
+  bank_reference?: string;
   description: string;
   operating_unit_id?: string;
 }

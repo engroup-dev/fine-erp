@@ -126,12 +126,21 @@ export const TreasuryVouchersPage: React.FC = () => {
         id: "voucher_number",
         header: "الرقم",
         accessorKey: "voucher_number",
+        meta: { exportValue: (v) => (v.bank_reference ? `${v.voucher_number} — مصرفي: ${v.bank_reference}` : v.voucher_number) },
         cell: ({ row }) => (
-          <span className="whitespace-nowrap font-mono font-bold text-app-label-primary">
-            {row.original.voucher_number}
-          </span>
+          <div className="flex flex-col">
+            <span className="whitespace-nowrap font-mono font-bold text-app-label-primary">
+              {row.original.voucher_number}
+            </span>
+            {row.original.bank_reference && (
+              <span className="whitespace-nowrap font-mono text-[10px] text-app-label-tertiary" title="رقم العملية المصرفية">
+                مصرفي: {row.original.bank_reference}
+              </span>
+            )}
+          </div>
         ),
       },
+
       {
         id: "kind",
         header: "النوع",
@@ -383,7 +392,7 @@ export const TreasuryVouchersPage: React.FC = () => {
             <Search className="absolute start-3 top-2.5 h-4 w-4 text-app-label-secondary" />
             <input
               type="text"
-              placeholder="ابحث برقم السند، البيان، المستلم/الدافع…"
+              placeholder="ابحث برقم السند، البيان، المستلم/الدافع، رقم العملية المصرفية…"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

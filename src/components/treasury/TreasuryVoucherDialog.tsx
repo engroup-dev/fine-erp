@@ -13,11 +13,13 @@ import { useTreasuryOptions } from "../../hooks/useProcurement";
 import { CoaAccountSelector } from "../accounting/CoaAccountSelector";
 import { useAccounts, useIsCompanyWide } from "../../hooks/useAccounting";
 import { SearchableSelect } from "../ui/SearchableSelect";
-import { useClients } from "../../hooks/useClients";
+import { useClientSummary, useClients } from "../../hooks/useClients";
 import { useEmployees } from "../../hooks/useEmployees";
 import type { GetEmployeesParams } from "../../api/endpoints/employees";
 import { useOperatingUnits } from "../../hooks/usePartners";
 import { formatNumber, localDateIso } from "../../lib/utils/format";
+import { amountInWords } from "../../lib/utils/amountInWords";
+import { describePartyBalance, signedAccountBalance } from "../../lib/utils/partyBalance";
 import { LEDGER_ERROR_MESSAGE, apiErrorMessage } from "../../api/endpoints/production";
 import { EMPLOYEE_ADVANCES_ROOT_CODE, TREASURY_ROOT_CODE, accountSubtreeIds } from "../../lib/utils/coa";
 import { useCreateTreasuryVoucher } from "../../hooks/useTreasuryVouchers";
@@ -53,6 +55,7 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
   const today = localDateIso();
   const [voucherDate, setVoucherDate] = useState(today);
   const [payee, setPayee] = useState("");
+  const [bankReference, setBankReference] = useState("");
   const [description, setDescription] = useState("");
   const [operatingUnitId, setOperatingUnitId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +92,7 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
       setFxRate("1");
       setVoucherDate(localDateIso());
       setPayee("");
+      setBankReference("");
       setDescription("");
       setOperatingUnitId("");
       setError(null);
@@ -103,6 +107,32 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
 
   const client = clients.find((c) => c.id === clientId) ?? null;
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
+  // User note (Dec 10, 2026): a bank-account voucher names the bank's transaction number.
+  const isBank = selectedTreasury?.kind === "bank";
+
+  // User note (Dec 10, 2026): show what the party owes from the ledger, not a running counter.
+  // A client with its own sub-account reads that account; one on the shared 122 root reads its
+  // tagged lines (the client card's summary).
+  const clientOwnAccount =
+    client?.account && client.account.account_code !== "122"
+      ? accounts.find((a) => a.id === client.account?.id)
+      : undefined;
+  const { data: clientSummary } = useClientSummary(
+    counterMode === "client" && client && !clientOwnAccount ? client.id : undefined,
+  );
+  const partyBalance: { label: string; signed: number } | null =
+    counterMode === "client" && client
+      ? clientOwnAccount
+        ? { label: "رصيد العميل", signed: signedAccountBalance(clientOwnAccount) }
+        : clientSummary
+        ? { label: "رصيد العميل", signed: Number(clientSummary.balance ?? 0) }
+        : null
+      : counterMode === "account" && selectedAccount
+      ? {
+          label: clients.some((c) => c.account?.id === selectedAccount.id) ? "رصيد العميل" : "رصيد الحساب",
+          signed: signedAccountBalance(selectedAccount),
+        }
+      : null;
 
   // W5-00: treasury accounts are the 121 subtree by parent; 1214/1215 now sit under 12.
   const treasuryAccountIds = useMemo(() => accountSubtreeIds(accounts, TREASURY_ROOT_CODE), [accounts]);
@@ -175,6 +205,11 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
       return;
     }
 
+    if (isBank && !bankReference.trim()) {
+      setError("أدخل رقم العملية المصرفية — مطلوب لسندات الحسابات المصرفية.");
+      return;
+    }
+
     if (!description.trim()) {
       setError("البيان مطلوب.");
       return;
@@ -191,6 +226,7 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
       amount: numAmount,
       voucher_date: voucherDate || undefined,
       payee: payee.trim() || undefined,
+      bank_reference: isBank ? bankReference.trim() : undefined,
       description: description.trim(),
       operating_unit_id:
         isCompanyWide && operatingUnitId ? operatingUnitId : undefined,
@@ -294,6 +330,23 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
               )}
             </div>
 
+            {isBank && (
+              <div>
+                <label className="block text-xs font-semibold text-app-label-secondary mb-1">
+                  رقم العملية المصرفية <span className="text-app-status-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={bankReference}
+                  onChange={(e) => setBankReference(e.target.value)}
+                  placeholder="الرقم المرجعي للحوالة أو الإيداع كما في كشف المصرف…"
+                  className="w-full rounded-xl border border-app-separator bg-app-bg-secondary px-3 py-2 text-xs font-mono focus:border-app-accent focus:outline-none"
+                />
+              </div>
+            )}
+
             {/* Counter Party Mode Toggle (Client vs Account) */}
             <div className="space-y-2 rounded-xl border border-app-separator bg-app-bg-secondary/40 p-3">
               <label className="block text-xs font-semibold text-app-label-secondary">
@@ -348,9 +401,9 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
                   {client && (
                     <div className="flex flex-wrap gap-3 rounded-lg border border-app-separator bg-app-bg-primary px-3 py-1.5 text-[11px] font-mono text-app-label-secondary">
                       <span>
-                        الرصيد المستحق:{" "}
+                        رصيد العميل:{" "}
                         <strong className="text-app-label-primary">
-                          {formatNumber(Number(client.current_balance ?? 0))} د.ل
+                          {partyBalance ? describePartyBalance(partyBalance.signed).text : "…"}
                         </strong>
                       </span>
                       {client.account && (
@@ -379,6 +432,12 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
                     filter={(a) => !treasuryAccountIds.has(a.id) && !linkedTreasuryCodes.has(a.account_code)}
                     hideActionToggle
                   />
+                  {partyBalance && (
+                    <div className="rounded-lg border border-app-separator bg-app-bg-primary px-3 py-1.5 text-[11px] font-mono text-app-label-secondary">
+                      {partyBalance.label}:{" "}
+                      <strong className="text-app-label-primary">{describePartyBalance(partyBalance.signed).text}</strong>
+                    </div>
+                  )}
                   {needsEmployee && (
                     <div>
                       <label className="block text-xs font-semibold text-app-label-secondary mb-1">
@@ -436,6 +495,11 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
                   placeholder="0.00"
                   className="w-full rounded-xl border border-app-separator bg-app-bg-secondary px-3 py-2 text-sm font-mono focus:border-app-accent focus:outline-none"
                 />
+                {numAmount > 0 && (
+                  <div className="mt-1 text-[11px] leading-relaxed text-app-label-secondary">
+                    {amountInWords(numAmount, selectedTreasury?.currency || "LYD")}
+                  </div>
+                )}
               </div>
 
               {!isLyd ? (
