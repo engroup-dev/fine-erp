@@ -124,6 +124,20 @@ export function useAccount(accountId?: string) {
   });
 }
 
+export function useAccountSummary(
+  accountId: string | undefined,
+  params: { from?: string; to?: string; view?: "children" | "leaf"; include_zero?: boolean },
+  enabled = true,
+) {
+  const companyWide = useIsCompanyWide();
+  return useQuery({
+    queryKey: ["accountSummary", accountId, params, companyWide],
+    queryFn: async () =>
+      (await accountingApi.getAccountSummary(accountId as string, { ...params, company_wide: companyWide })).data,
+    enabled: Boolean(accountId) && enabled,
+  });
+}
+
 export function useAccountLedger(
   accountId?: string,
   params?: Omit<AccountLedgerParams, "company_wide" | "all">
@@ -156,6 +170,20 @@ export function useJournalEntry(id?: string) {
     queryKey: ["journalEntry", id],
     queryFn: async () => (await accountingApi.getJournalEntry(id as string)).data,
     enabled: Boolean(id),
+  });
+}
+
+export function useCreateManualEntriesBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: accountingApi.createManualEntriesBatch,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["journalEntries"] });
+      qc.invalidateQueries({ queryKey: ["accounts"] });
+      qc.invalidateQueries({ queryKey: ["trialBalance"] });
+      qc.invalidateQueries({ queryKey: ["accountLedger"] });
+      qc.invalidateQueries({ queryKey: ["accountSummary"] });
+    },
   });
 }
 

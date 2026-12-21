@@ -6,16 +6,19 @@ import LoginPage from "./auth/LoginPage";
 import ChangePasswordPage from "./auth/ChangePasswordPage";
 import ProtectedRoute from "../components/ProtectedRoute";
 import { ServerConfigDialog } from "../components/settings/ServerConfigDialog";
+import { OPEN_SERVER_SETTINGS_EVENT } from "../lib/utils/serverSettings";
 import { ForceUpdateDialog } from "../components/layout/ForceUpdateDialog";
 import { recordSystemVersion } from "../api/endpoints/system";
 import { OwnerDashboardPage } from "./OwnerDashboardPage";
 import { FinancialReportsPage } from "./accounting/FinancialReportsPage";
 import { DebtorStatementsPage } from "./accounting/DebtorStatementsPage";
+import { CreditorStatementsPage } from "./accounting/CreditorStatementsPage";
 import { BundleSalesReportPage } from "./reports/BundleSalesReportPage";
 import { SalesMarginReportPage } from "./reports/SalesMarginReportPage";
 import { InstallmentsPage } from "./sales/InstallmentsPage";
 import { INSTALLMENT_ROLES } from "../api/endpoints/installments";
 import { StockMovementCardPage } from "./inventory/StockMovementCardPage";
+import { MovementSummaryPage } from "./inventory/MovementSummaryPage";
 import { useIsCompanyWide } from "../hooks/useAccounting";
 import UsersRoutes from "../routes/UsersRoutes";
 import ClientsRoutes from "../routes/ClientsRoutes";
@@ -125,9 +128,13 @@ const App = () => {
       }
     };
 
+    const openSettings = () => setIsServerModalOpen(true);
+
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener(OPEN_SERVER_SETTINGS_EVENT, openSettings);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener(OPEN_SERVER_SETTINGS_EVENT, openSettings);
     };
   }, []);
 
@@ -283,6 +290,14 @@ const App = () => {
               element={
                 <AuthorizedRoute allowedRoles={["owner", "admin"]}>
                   <UsersRoutes />
+                </AuthorizedRoute>
+              }
+            />
+            <Route
+              path="inventory/movement-summary"
+              element={
+                <AuthorizedRoute allowedRoles={STOCK_MOVEMENT_CARD_ROLES}>
+                  <MovementSummaryPage />
                 </AuthorizedRoute>
               }
             />
@@ -478,6 +493,14 @@ const App = () => {
               element={
                 <AuthorizedRoute allowedRoles={DEBTOR_STATEMENT_ROLES}>
                   <DebtorStatementsPage />
+                </AuthorizedRoute>
+              }
+            />
+            <Route
+              path="reports/creditors"
+              element={
+                <AuthorizedRoute allowedRoles={DEBTOR_STATEMENT_ROLES}>
+                  <CreditorStatementsPage />
                 </AuthorizedRoute>
               }
             />

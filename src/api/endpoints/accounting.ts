@@ -87,6 +87,8 @@ export interface JournalLine {
   journal_entry_id: string;
   account_id: string;
   operating_unit_id: string | null;
+  client_id?: string | null;
+  employee_id?: string | null;
   debit: string;
   credit: string;
   currency?: string | null;
@@ -212,6 +214,16 @@ export interface TrialBalance {
   balanced: boolean;
 }
 
+/** Summary statement of one account (user note, Dec 20, 2026: «كشف إجمالي»). */
+export interface AccountSummary {
+  from: string | null;
+  to: string | null;
+  view: "children" | "leaf";
+  rows: TrialBalanceRow[];
+  totals: TrialBalance["totals"];
+  account: { id: string; account_code: string; name: string; type: AccountType };
+}
+
 export interface ReportRow {
   account_code: string;
   name: string;
@@ -335,6 +347,20 @@ export const accountingApi = {
       },
     }),
 
+  getAccountSummary: (
+    accountId: string,
+    params?: { from?: string; to?: string; view?: "children" | "leaf"; include_zero?: boolean; company_wide?: boolean }
+  ) =>
+    apiClient.get<AccountSummary>(`/accounts/${accountId}/summary`, {
+      params: {
+        from: params?.from || undefined,
+        to: params?.to || undefined,
+        view: params?.view,
+        include_zero: params?.include_zero ? 1 : undefined,
+        company_wide: params?.company_wide || undefined,
+      },
+    }),
+
   getJournalEntries: (params?: JournalEntryFilters & { page?: number; company_wide?: boolean; all?: boolean }) =>
     apiClient.get<Paginated<JournalEntry>>("/journal-entries", { params }),
 
@@ -350,6 +376,13 @@ export const accountingApi = {
 
   createManualEntry: (payload: ManualJournalPayload) =>
     apiClient.post<JournalEntry>("/journal-entries", payload),
+
+  /** Several entries in one go, all or none (user note, Dec 20, 2026). */
+  createManualEntriesBatch: (entries: ManualJournalPayload[]) =>
+    apiClient.post<{ data: Pick<JournalEntry, "id" | "reference" | "entry_date" | "description" | "entry_type">[]; count: number }>(
+      "/journal-entries/batch",
+      { entries },
+    ),
 
   getTrialBalance: (params?: TrialBalanceParams & { company_wide?: boolean }) =>
     apiClient.get<TrialBalance>("/reports/trial-balance", { params }),

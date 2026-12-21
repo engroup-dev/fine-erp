@@ -56,6 +56,7 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
   const [voucherDate, setVoucherDate] = useState(today);
   const [payee, setPayee] = useState("");
   const [bankReference, setBankReference] = useState("");
+  const [documentNumber, setDocumentNumber] = useState("");
   const [description, setDescription] = useState("");
   const [operatingUnitId, setOperatingUnitId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +94,7 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
       setVoucherDate(localDateIso());
       setPayee("");
       setBankReference("");
+      setDocumentNumber("");
       setDescription("");
       setOperatingUnitId("");
       setError(null);
@@ -227,6 +229,7 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
       voucher_date: voucherDate || undefined,
       payee: payee.trim() || undefined,
       bank_reference: isBank ? bankReference.trim() : undefined,
+      document_number: documentNumber.trim() || undefined,
       description: description.trim(),
       operating_unit_id:
         isCompanyWide && operatingUnitId ? operatingUnitId : undefined,
@@ -556,6 +559,21 @@ export const TreasuryVoucherDialog: React.FC<TreasuryVoucherDialogProps> = ({
                 />
               </div>
             )}
+
+            {/* User note (Dec 20, 2026): the paper document behind the voucher, cash or bank. */}
+            <div>
+              <label className="block text-xs font-semibold text-app-label-secondary mb-1">
+                رقم المستند
+              </label>
+              <input
+                type="text"
+                maxLength={100}
+                value={documentNumber}
+                onChange={(e) => setDocumentNumber(e.target.value)}
+                placeholder="رقم الفاتورة أو الإيصال الورقي، إن وُجد…"
+                className="w-full rounded-xl border border-app-separator bg-app-bg-secondary px-3 py-2 text-xs font-mono focus:border-app-accent focus:outline-none"
+              />
+            </div>
 
             {/* Payee / Receiver */}
             <div>

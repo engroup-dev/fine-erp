@@ -49,7 +49,9 @@ export function usePurchaseOrdersColumns({
       {
         id: "kind",
         header: "النوع",
-        meta: { exportValue: (o) => (o.kind === "local" ? "محلي" : "أجنبي") },
+        meta: {
+          exportValue: (o) => (o.kind === "local" ? (o.payment_type === "deferred" ? "محلي آجل" : "محلي") : "أجنبي"),
+        },
         accessorFn: (ord) => ord.kind,
         cell: ({ row }) => (
           <span
@@ -60,6 +62,7 @@ export function usePurchaseOrdersColumns({
             }`}
           >
             {row.original.kind === "local" ? "محلي" : "أجنبي"}
+            {row.original.payment_type === "deferred" && <span className="ms-1 font-bold">· آجل</span>}
           </span>
         ),
       },

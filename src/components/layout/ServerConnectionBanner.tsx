@@ -1,5 +1,7 @@
-import React, { useEffect } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, RefreshCw, Settings } from "lucide-react";
+import { openServerSettings } from "../../lib/utils/serverSettings";
 import { useServerConfigStore } from "../../stores/serverConfigStore";
 import apiClient from "../../api/client";
 import { useLockStore } from "../../stores/lockStore";
@@ -14,6 +16,21 @@ export const ServerConnectionBanner: React.FC = () => {
   } = useServerConfigStore();
   // W6-05: no background requests behind the lock screen; the poll resumes on unlock.
   const locked = useLockStore((state) => state.locked);
+  const queryClient = useQueryClient();
+
+  // User note (Dec 20, 2026): once the server is back, screens that failed
+  // while it was down reload by themselves instead of staying on an error.
+  const wasDisconnected = useRef(false);
+  useEffect(() => {
+    if (!isServerConnected) {
+      wasDisconnected.current = true;
+      return;
+    }
+    if (wasDisconnected.current) {
+      wasDisconnected.current = false;
+      void queryClient.refetchQueries({ type: "active" });
+    }
+  }, [isServerConnected, queryClient]);
 
   const handleRetry = async () => {
     setReconnecting(true);
@@ -60,6 +77,15 @@ export const ServerConnectionBanner: React.FC = () => {
         </div>
       </div>
 
+      <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={openServerSettings}
+        className="flex items-center gap-1.5 bg-amber-700 hover:bg-amber-800 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-all active:scale-95"
+      >
+        <Settings className="w-3.5 h-3.5" />
+        إعدادات الخادم
+      </button>
       <button
         onClick={handleRetry}
         disabled={isReconnecting}
@@ -68,6 +94,7 @@ export const ServerConnectionBanner: React.FC = () => {
         <RefreshCw className={`w-3.5 h-3.5 ${isReconnecting ? "animate-spin" : ""}`} />
         {isReconnecting ? "جاري الفحص..." : "إعادة المحاولة"}
       </button>
+      </div>
     </div>
   );
 };

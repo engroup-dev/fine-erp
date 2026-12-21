@@ -9,9 +9,12 @@ import { toCsv, downloadCsv } from "../../lib/utils/csv";
 import { DataTable, useDataTable } from "../ui/DataTable";
 import { BalanceWithSide, useChartOfAccountsLedgerColumns } from "../table-columns/chartOfAccountsColumns";
 import { PrintDialog, PrintDocument, PrintTable, Cell } from "../print/PrintDocument";
+import { AccountSummaryStatement } from "./AccountSummaryStatement";
 
 export interface AccountDetailsContentProps {
   accountId: string;
+  /** Where a summary row opens a sub-account; by default its account page. */
+  onOpenAccount?: (accountId: string) => void;
 }
 
 /**
@@ -19,7 +22,7 @@ export interface AccountDetailsContentProps {
  * `AccountDetailsDialog` modal and the full-page `AccountDetailPage` — pass an
  * `accountId` and it renders itself; callers own their own header chrome.
  */
-export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ accountId }) => {
+export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ accountId, onOpenAccount }) => {
   const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   // The trial balance drills down with ?from=&to= so the statement opens on the same period.
@@ -34,6 +37,9 @@ export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ ac
   // User note (Dec 10, 2026): a header account's statement is its sub-accounts' — the 1212
   // banks header has no entries of its own, so it opens with them included unless switched off.
   const [includeChildrenChoice, setIncludeChildrenChoice] = useState<boolean | null>(null);
+  // User note (Dec 20, 2026): a header account's statement can be detailed (every line)
+  // or a summary (one line per sub-account).
+  const [mode, setMode] = useState<"detail" | "summary">("detail");
 
   const { data: account, isLoading: accountLoading } = useAccount(accountId);
   const includeChildren = includeChildrenChoice ?? Boolean(account?.has_children);
@@ -247,6 +253,63 @@ export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ ac
         </div>
       </div>
 
+      {account.has_children && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-semibold text-app-label-secondary">نوع الكشف:</span>
+          <div className="inline-flex rounded-lg border border-app-separator bg-app-bg-secondary p-0.5">
+            {(
+              [
+                ["detail", "تفصيلي"],
+                ["summary", "إجمالي"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setMode(key)}
+                className={`rounded-md px-4 py-1 font-semibold ${
+                  mode === key ? "bg-app-accent text-white" : "text-app-label-secondary hover:text-app-label-primary"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {mode === "summary" && account.has_children && (
+        <>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-app-separator bg-app-bg-secondary p-3 text-xs">
+            <Calendar className="h-3.5 w-3.5 text-app-label-tertiary" />
+            <span className="text-app-label-secondary">من:</span>
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className="rounded-lg border border-app-separator bg-app-bg-primary px-2.5 py-1.5 font-mono text-app-label-primary focus:outline-none focus:ring-1 focus:ring-app-accent"
+            />
+            <span className="text-app-label-secondary">إلى:</span>
+            <input
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              className="rounded-lg border border-app-separator bg-app-bg-primary px-2.5 py-1.5 font-mono text-app-label-primary focus:outline-none focus:ring-1 focus:ring-app-accent"
+            />
+          </div>
+          <AccountSummaryStatement
+            accountId={account.id}
+            accountCode={account.account_code}
+            accountName={account.name}
+            from={from}
+            to={to}
+            onOpenAccount={onOpenAccount}
+          />
+        </>
+      )}
+
+      {(mode === "detail" || !account.has_children) && (
+      <>
       {/* Filters Toolbar */}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-app-separator bg-app-bg-secondary p-3">
         <div className="relative min-w-[220px] flex-1">
@@ -434,6 +497,9 @@ export const AccountDetailsContent: React.FC<AccountDetailsContentProps> = ({ ac
           </>
         )}
       </div>
+
+      </>
+      )}
 
       <PrintDialog open={printRows !== null} onClose={() => setPrintRows(null)} title="طباعة كشف الحساب">
         {printRows && summary && (

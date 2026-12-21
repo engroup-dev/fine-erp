@@ -1,5 +1,6 @@
 import React from "react";
 import { LoginForm } from "../../components/forms/auth/LoginForm";
+import { ServerStatus } from "../../components/auth/ServerStatus";
 import { cn } from "../../lib/utils/utils";
 import { tokens } from "../../lib/tokens";
 
@@ -28,6 +29,8 @@ const LoginPage: React.FC = () => {
         </div>
 
         <LoginForm />
+
+        <ServerStatus />
 
         <div className="mt-6 pt-4 border-t border-app-separator text-center">
           <p className="text-[11px] text-app-label-tertiary">

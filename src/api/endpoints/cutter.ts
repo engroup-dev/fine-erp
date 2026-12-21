@@ -375,7 +375,7 @@ export const cutterApi = {
     stock_lot_id?: string;
   }) => apiClient.post<CutterWorkOrder>("/cutter-work-orders", data),
 
-  getAvailableFoamBlocks: (params?: { page?: number }) =>
+  getAvailableFoamBlocks: (params?: { page?: number; per_page?: number }) =>
     apiClient.get<{
       data: AvailableFoamBlock[];
       current_page: number;

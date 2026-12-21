@@ -56,7 +56,7 @@ export const categoryGroups: CategoryGroup[] = [
     description: "سجل قطع المخزون، أوامر التقطيع والتصنيع، وخلطات الفوم",
     icon: Factory,
     path: "/hub/production",
-    itemIds: ["inventory", "stock-counts", "reorder-report", "stagnant-stock", "orders", "manufacturing", "assembly-orders", "cutter"],
+    itemIds: ["inventory", "stock-counts", "reorder-report", "movement-summary", "stagnant-stock", "orders", "manufacturing", "assembly-orders", "cutter"],
     get items() {
       return findItems(this.itemIds);
     },
@@ -89,7 +89,7 @@ export const categoryGroups: CategoryGroup[] = [
     description: "سجل اليومية العامة، شجرة الحسابات، ميزان المراجعة، المصاريف العمومية، والأصول والتقارير",
     icon: BarChart3,
     path: "/hub/finance",
-    itemIds: ["journal", "accounts", "trial-balance", "fiscal-periods", "overhead", "fixed-assets", "reports", "debtor-statements", "sales-margin"],
+    itemIds: ["journal", "accounts", "account-statement", "trial-balance", "fiscal-periods", "overhead", "fixed-assets", "reports", "debtor-statements", "creditor-statements", "sales-margin"],
     get items() {
       return findItems(this.itemIds);
     },

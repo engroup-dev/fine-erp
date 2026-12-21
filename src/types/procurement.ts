@@ -18,6 +18,9 @@ export type PurchaseOrderStatus =
 
 export type PurchaseOrderKind = 'foreign' | 'local';
 
+/** Dec 20, 2026: a local order is paid on the order (cash) or later by voucher (deferred, آجل). */
+export type PurchaseOrderPaymentType = 'cash' | 'deferred';
+
 export type PaymentRoute = 'bank' | 'market';
 export type PaymentRequestStatus = 'pending' | 'paid' | 'rejected';
 export type LandedCostStatus = 'pending' | 'approved' | 'paid';
@@ -217,6 +220,8 @@ export interface PurchaseOrder {
   supplier?: Supplier;
   currency: string;
   kind: PurchaseOrderKind;
+  /** Missing on servers before Dec 20, 2026: read as cash. */
+  payment_type?: PurchaseOrderPaymentType;
   negotiated_price: number;
   quantity: number;
   total_amount?: number;
@@ -335,6 +340,8 @@ export interface CreatePurchaseOrderPayload {
   currency?: string;
   /** Defaults to 'foreign' when omitted. Setting 'local' locks currency to LYD. */
   kind?: PurchaseOrderKind;
+  /** Local orders only; a deferred one needs a supplier with an account and a destination warehouse. */
+  payment_type?: PurchaseOrderPaymentType;
   negotiated_price?: number;
   quantity?: number;
   items?: PurchaseOrderItemInput[];

@@ -20,6 +20,7 @@ import {
   AUTH_REFETCH_INTERVAL_MS,
   AUTH_STALE_TIME_MS,
 } from "../constants/auth/constants";
+import { isServerUnreachable } from "../lib/utils/serverSettings";
 import {
   ChangePasswordCredentials,
   LoginCredentials,
@@ -35,6 +36,10 @@ export const useLoginMutation = () => {
     LoginCredentials
   >({
     mutationFn: (credentials) => loginApi(credentials),
+    // A server that is still starting (after a restart) gets a few more tries
+    // before the login reports it unreachable; a refused login is final.
+    retry: (failureCount, error) => isServerUnreachable(error) && failureCount < 3,
+    retryDelay: (attempt) => Math.min(2000 * 2 ** attempt, 8000),
     onSuccess: (data) => {
       setAuth(data.access_token, data.user);
       queryClient.setQueryData(AUTH_QUERY_KEY, data.user);

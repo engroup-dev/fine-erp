@@ -291,6 +291,7 @@ export const PurchaseOrdersPage: React.FC = () => {
   const [selectedSupplierId, setSelectedSupplierId] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [kind, setKind] = useState<"foreign" | "local">("local");
+  const [paymentType, setPaymentType] = useState<"cash" | "deferred">("cash");
   // Remember the foreign-mode currency so toggling back from local restores it.
   const foreignCurrencyRef = useRef<string>("USD");
   const [lineItems, setLineItems] = useState<PurchaseOrderItemInput[]>([
@@ -347,6 +348,7 @@ export const PurchaseOrdersPage: React.FC = () => {
     setSelectedSupplierId("");
     setCurrency("USD");
     setKind("local");
+    setPaymentType("cash");
     setDestinationWarehouseId("");
     setLineItems([{ inventory_item_id: "", quantity: 1, unit_price: 0 }]);
   };
@@ -400,10 +402,21 @@ export const PurchaseOrdersPage: React.FC = () => {
       return;
     }
 
+    const deferred = kind === "local" && paymentType === "deferred";
+    if (deferred && !suppliers.find((s) => s.id === selectedSupplierId)?.account_id) {
+      toast.error("الشراء الآجل يحتاج موردًا مربوطًا بحساب في شجرة الحسابات");
+      return;
+    }
+    if (deferred && !destinationWarehouseId) {
+      toast.error("اختر المخزن الذي تدخله البضاعة عند الاستلام");
+      return;
+    }
+
     const payload: CreatePurchaseOrderPayload = {
       operating_unit_id: unitId,
       supplier_id: selectedSupplierId,
       kind,
+      ...(kind === "local" ? { payment_type: paymentType } : {}),
       currency: effectiveCurrency,
       items: cleanLines,
       destination_warehouse_id: destinationWarehouseId || undefined,
@@ -776,7 +789,9 @@ export const PurchaseOrdersPage: React.FC = () => {
               </DialogTitle>
               <DialogDescription>
                 {kind === "local"
-                  ? "دورة مختصرة: موافقة ← استلام ← سداد. العملة مقفلة على الدينار الليبي."
+                  ? paymentType === "deferred"
+                    ? "شراء آجل: موافقة ← استلام (يدخل المخزن ويُقيَّد على المورد) ← سداد لاحق بسند صرف."
+                    : "دورة مختصرة: موافقة ← استلام ← سداد. العملة مقفلة على الدينار الليبي."
                   : "اختر المورد وأضف بنود الأصناف المطلوب استيرادها."}
               </DialogDescription>
             </div>
@@ -834,6 +849,44 @@ export const PurchaseOrdersPage: React.FC = () => {
                     ? "الأوامر المحلية تُعملة بالدينار الليبي تلقائيًا بدون مسار تمويل خارجي."
                     : "الأوامر الخارجية تمر بمسار اعتماد بنكي/سوق الصرف ثم الشحن والاستلام."}
                 </p>
+                {kind === "local" && (
+                  <div className="space-y-1.5 border-t border-app-separator pt-2">
+                    <div className="text-xs font-bold text-app-label-secondary">طريقة السداد</div>
+                    <div className="inline-flex items-center gap-1 rounded-full border border-app-separator bg-app-bg-primary p-1">
+                      {([
+                        { value: "cash" as const, label: "نقدي" },
+                        { value: "deferred" as const, label: "آجل" },
+                      ]).map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setPaymentType(opt.value)}
+                          aria-pressed={paymentType === opt.value}
+                          className={cn(
+                            "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors",
+                            paymentType === opt.value
+                              ? "bg-app-accent text-white"
+                              : "text-app-label-secondary hover:bg-app-fill-f1",
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-app-label-tertiary leading-relaxed">
+                      {paymentType === "deferred"
+                        ? "آجل: تدخل البضاعة المخزن عند كل استلام وتُقيَّد قيمتها دينًا على حساب المورد، ثم تُسدَّد لاحقًا بسند صرف على حساب المورد."
+                        : "نقدي: تُستلم البضاعة ثم يُسدَّد الأمر من خزينة أو مصرف، وعندها تدخل المخزن."}
+                    </p>
+                    {paymentType === "deferred" &&
+                      selectedSupplierId &&
+                      !suppliers.find((s) => s.id === selectedSupplierId)?.account_id && (
+                        <p className="text-[11px] font-semibold text-app-status-danger">
+                          هذا المورد غير مربوط بحساب في شجرة الحسابات؛ اربطه بحساب من صفحة الموردين أولًا.
+                        </p>
+                      )}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -902,9 +955,13 @@ export const PurchaseOrdersPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold text-app-label-secondary mb-1">
                   المخزن الوجهة{" "}
-                  <span className="text-[10px] text-app-label-tertiary font-normal">
-                    (اختياري — يُحدَّد هنا أو عند وصول الشحنة)
-                  </span>
+                  {kind === "local" && paymentType === "deferred" ? (
+                    <span className="text-app-status-danger">*</span>
+                  ) : (
+                    <span className="text-[10px] text-app-label-tertiary font-normal">
+                      (اختياري — يُحدَّد هنا أو عند وصول الشحنة)
+                    </span>
+                  )}
                 </label>
                 <SearchableSelect<WarehouseOption>
                   options={destinationWarehouseOptions}
@@ -1210,6 +1267,11 @@ export const PurchaseOrdersPage: React.FC = () => {
                     <DialogTitle>
                       {selectedOrder.kind === "local" ? "أمر شراء محلي" : "أمر شراء خارجي"} #{selectedOrder.id.slice(0, 8)}
                     </DialogTitle>
+                    {selectedOrder.payment_type === "deferred" && (
+                      <span className="rounded-full border border-app-status-yellow/40 bg-app-status-yellow/15 px-2 py-0.5 text-[11px] font-bold text-app-status-yellow">
+                        آجل
+                      </span>
+                    )}
                     {getStatusBadge(selectedOrder.status)}
                   </div>
                   <DialogDescription>
@@ -1298,7 +1360,16 @@ export const PurchaseOrdersPage: React.FC = () => {
                     </button>
                   )}
 
-                  {selectedOrder.status !== "paid" && selectedOrder.status !== "closed" && selectedOrder.status !== "draft" && (
+                  {selectedOrder.payment_type === "deferred" && selectedOrder.status !== "draft" && (
+                    <span className="text-[11px] text-app-label-secondary">
+                      آجل: كل استلام يدخل المخزن ويُقيَّد على حساب المورد
+                      {selectedOrder.supplier?.account?.account_code ? ` (${selectedOrder.supplier.account.account_code})` : ""}.
+                      يُسدَّد بسند صرف من الخزينة على حساب المورد.
+                    </span>
+                  )}
+
+                  {/* A cash order is paid once its goods are in; paying stocks them. */}
+                  {selectedOrder.payment_type !== "deferred" && selectedOrder.status === "received" && (
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="w-72">
                         <SearchableSelect<Account>
@@ -1420,9 +1491,13 @@ export const PurchaseOrdersPage: React.FC = () => {
                         type="button"
                         disabled={actingOnOrder}
                         onClick={async () => {
+                          // The server takes each line's running total, not this receipt's quantity.
+                          const alreadyById = new Map(
+                            (selectedOrder.items?.data ?? []).map((l) => [l.id, Number(l.received_quantity ?? 0)]),
+                          );
                           const toReceive = Object.entries(receiveDraft)
                             .filter(([, qty]) => qty > 0)
-                            .map(([id, received_quantity]) => ({ id, received_quantity }));
+                            .map(([id, qty]) => ({ id, received_quantity: (alreadyById.get(id) ?? 0) + qty }));
                           if (toReceive.length === 0) {
                             toast.error("أدخل كمية أكبر من صفر لصنف واحد على الأقل");
                             return;

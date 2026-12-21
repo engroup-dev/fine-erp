@@ -24,6 +24,7 @@ export const TreasuryVoucherPrint: React.FC<TreasuryVoucherPrintProps> = ({
 
   const partyBalance = detail?.party_balance ?? null;
   const bankReference = voucher.bank_reference ?? detail?.bank_reference ?? null;
+  const documentNumber = voucher.document_number ?? detail?.document_number ?? null;
 
   const isReceipt = voucher.kind === "receipt";
   const docTitle = isReceipt ? "سند قبض" : "سند صرف";
@@ -52,6 +53,7 @@ export const TreasuryVoucherPrint: React.FC<TreasuryVoucherPrintProps> = ({
         meta={[
           { label: "التاريخ", value: voucher.voucher_date },
           { label: "الخزينة", value: voucher.cash_account.name },
+          ...(documentNumber ? [{ label: "رقم المستند", value: documentNumber }] : []),
           ...(bankReference ? [{ label: "رقم العملية المصرفية", value: bankReference }] : []),
           { label: "الطرف المقابل", value: counterPartyDisplay },
           { label: "رقم القيد", value: voucher.journal_entry?.reference ?? "—" },

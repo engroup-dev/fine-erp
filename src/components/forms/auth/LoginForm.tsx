@@ -8,6 +8,7 @@ import { LoginCredentials, loginSchema } from "../../../types/auth/schemas";
 import { PasswordInput } from "../../ui/PasswordInput";
 import { cn } from "../../../lib/utils/utils";
 import { tokens } from "../../../lib/tokens";
+import { isServerUnreachable } from "../../../lib/utils/serverSettings";
 
 export const LoginForm: React.FC = () => {
   const navigate = useNavigate();
@@ -35,8 +36,12 @@ export const LoginForm: React.FC = () => {
     (loginErrorData?.code === "LOGIN_THROTTLED"
       ? `محاولات دخول فاشلة كثيرة — أعد المحاولة بعد ${loginErrorData.retry_after ?? 60} ثانية.`
       : null) ||
+    (loginMutation.isError && isServerUnreachable(loginMutation.error)
+      ? "تعذّر الوصول إلى الخادم بعد عدة محاولات. تأكد أن جهاز الخادم يعمل ومتصل بالشبكة، أو راجع عنوانه من «إعدادات الخادم» أدناه."
+      : null) ||
     loginMutation.error?.response?.data?.message ||
     (loginMutation.isError ? "تعذّر الاتصال بالخادم." : null);
+  const retrying = loginMutation.isPending && loginMutation.failureCount > 0;
 
   return (
     <>
@@ -128,7 +133,7 @@ export const LoginForm: React.FC = () => {
           {loginMutation.isPending ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>جارٍ تسجيل الدخول...</span>
+              <span>{retrying ? `الخادم لا يرد — إعادة المحاولة (${loginMutation.failureCount})…` : "جارٍ تسجيل الدخول..."}</span>
             </>
           ) : (
             <span>تسجيل الدخول</span>
