@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { ArrowRight, Download, History, Package } from "lucide-react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowRight, Download, History, Package, Printer } from "lucide-react";
 import { useStockMovementCard } from "../../hooks/useStockMovementCard";
 import { useWarehouses } from "../../hooks/useWarehouses";
 import { formatNumber, formatDateTime } from "../../lib/utils/format";
 import { downloadCsv, toCsv, type CsvColumn } from "../../lib/utils/csv";
 import type { StockMovementCardRow } from "../../api/endpoints/stockMovementCard";
+import { PrintDialog, PrintDocument, PrintTable, Cell } from "../../components/print/PrintDocument";
 
 const GROUP_LABELS: Record<string, string> = {
   "purchase receipt": "استلام مشتريات",
@@ -18,7 +19,37 @@ const GROUP_LABELS: Record<string, string> = {
   scrap: "هالك وخردة",
   adjustment: "تسوية مخزنية",
   other: "حركة أخرى",
+  "opening balance": "رصيد افتتاحي",
+  "production output": "إنتاج",
+  "production consumption": "صرف للإنتاج",
+  "production return": "مرتجع من الإنتاج",
+  "sale return": "مرتجع مبيعات",
+  byproduct: "ناتج ثانوي",
+  "stock count": "جرد",
+  revaluation: "إعادة تقييم (تكاليف إضافية)",
 };
+
+/** Readable names of the documents behind a movement. */
+const REFERENCE_LABELS: Record<string, string> = {
+  PurchaseOrder: "أمر شراء",
+  ProductionBatch: "تشغيلة إسفنج",
+  AssemblyOrder: "فاتورة تصنيع",
+  CutterWorkOrder: "أمر قص",
+  SalesOrder: "طلب بيع",
+  Sale: "بيع",
+  SalesReturn: "مرتجع مبيعات",
+  StockCount: "جرد",
+  StockLot: "دفعة مخزون",
+  InternalRestockRequest: "طلب تزويد داخلي",
+  WarehouseTransfer: "تحويل مخزني",
+};
+
+const groupLabel = (row: StockMovementCardRow) => row.group_label || GROUP_LABELS[row.group] || row.group;
+const referenceLabel = (row: StockMovementCardRow) =>
+  row.reference_document_type
+    ? `${REFERENCE_LABELS[row.reference_document_type] ?? row.reference_document_type} ${row.reference_id?.slice(0, 8) ?? ""}`.trim()
+    : "";
+const qty = (v: number) => formatNumber(v, { maximumFractionDigits: 4 });
 
 interface CsvExportRow {
   date: string;
@@ -28,6 +59,8 @@ interface CsvExportRow {
   reason: string;
   in: number | string;
   out: number | string;
+  unitCost: number | string;
+  value: number | string;
   balance: number | string;
 }
 
@@ -35,9 +68,12 @@ export const StockMovementCardPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [warehouseId, setWarehouseId] = useState("");
+  // The movement summary opens a card on its own period and store.
+  const [searchParams] = useSearchParams();
+  const [from, setFrom] = useState(searchParams.get("from") ?? "");
+  const [to, setTo] = useState(searchParams.get("to") ?? "");
+  const [warehouseId, setWarehouseId] = useState(searchParams.get("warehouse_id") ?? "");
+  const [printing, setPrinting] = useState(false);
 
   const { data: warehouses } = useWarehouses();
 
@@ -65,6 +101,8 @@ export const StockMovementCardPage: React.FC = () => {
       { header: "البيان", value: (r) => r.reason },
       { header: "وارد", value: (r) => r.in },
       { header: "صادر", value: (r) => r.out },
+      { header: "تكلفة الوحدة", value: (r) => r.unitCost },
+      { header: "القيمة", value: (r) => r.value },
       { header: "الرصيد", value: (r) => r.balance },
     ];
 
@@ -77,6 +115,8 @@ export const StockMovementCardPage: React.FC = () => {
         reason: "رصيد افتتاحي",
         in: "-",
         out: "-",
+        unitCost: "-",
+        value: report.opening_value ?? "-",
         balance: report.opening_balance,
       },
     ];
@@ -84,14 +124,14 @@ export const StockMovementCardPage: React.FC = () => {
     rows.forEach((r) => {
       exportRows.push({
         date: r.date ? formatDateTime(r.date) : "-",
-        group: GROUP_LABELS[r.group] || r.group,
+        group: groupLabel(r),
         warehouse: r.warehouse?.name || "-",
-        reference: r.reference_document_type
-          ? `${r.reference_document_type} ${r.reference_id?.slice(0, 8) ?? ""}`
-          : "-",
+        reference: referenceLabel(r) || "-",
         reason: r.reason,
         in: r.in > 0 ? r.in : "-",
         out: r.out > 0 ? r.out : "-",
+        unitCost: r.unit_cost,
+        value: r.in > 0 ? (r.in_value ?? "-") : r.out > 0 ? (r.out_value ?? "-") : "-",
         balance: r.balance,
       });
     });
@@ -104,6 +144,8 @@ export const StockMovementCardPage: React.FC = () => {
       reason: "الإجمالي",
       in: report.totals.in,
       out: report.totals.out,
+      unitCost: "-",
+      value: report.closing_value ?? "-",
       balance: report.closing_balance,
     });
 
@@ -144,6 +186,16 @@ export const StockMovementCardPage: React.FC = () => {
           </div>
         </div>
 
+        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setPrinting(true)}
+          disabled={!report}
+          className="inline-flex items-center gap-2 rounded-xl border border-app-separator bg-app-bg-secondary px-3.5 py-2 text-xs font-medium text-app-label-primary hover:bg-app-fill-f1 transition-colors disabled:opacity-50"
+        >
+          <Printer className="w-4 h-4 text-app-accent" />
+          طباعة
+        </button>
         <button
           onClick={handleExportCsv}
           disabled={!report || rows.length === 0}
@@ -152,6 +204,7 @@ export const StockMovementCardPage: React.FC = () => {
           <Download className="w-4 h-4 text-app-accent" />
           تصدير CSV
         </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -161,6 +214,11 @@ export const StockMovementCardPage: React.FC = () => {
           <div className="text-xl font-bold font-mono text-app-label-primary mt-1">
             {formatNumber(report?.opening_balance ?? 0, { maximumFractionDigits: 4 })}
           </div>
+          {report?.opening_value !== undefined && (
+            <div className="mt-1 text-[11px] text-app-label-tertiary">
+              القيمة: <span className="font-mono">{formatNumber(report.opening_value)}</span> د.ل
+            </div>
+          )}
         </div>
 
         <div className="bg-app-bg-primary p-4 rounded-2xl border border-app-separator shadow-sm">
@@ -168,6 +226,11 @@ export const StockMovementCardPage: React.FC = () => {
           <div className="text-xl font-bold font-mono text-emerald-600 mt-1">
             +{formatNumber(report?.totals.in ?? 0, { maximumFractionDigits: 4 })}
           </div>
+          {report?.totals.in_value !== undefined && (
+            <div className="mt-1 text-[11px] text-app-label-tertiary">
+              القيمة: <span className="font-mono">{formatNumber(report.totals.in_value)}</span> د.ل
+            </div>
+          )}
         </div>
 
         <div className="bg-app-bg-primary p-4 rounded-2xl border border-app-separator shadow-sm">
@@ -175,6 +238,11 @@ export const StockMovementCardPage: React.FC = () => {
           <div className="text-xl font-bold font-mono text-rose-600 mt-1">
             -{formatNumber(report?.totals.out ?? 0, { maximumFractionDigits: 4 })}
           </div>
+          {report?.totals.out_value !== undefined && (
+            <div className="mt-1 text-[11px] text-app-label-tertiary">
+              القيمة: <span className="font-mono">{formatNumber(report.totals.out_value)}</span> د.ل
+            </div>
+          )}
         </div>
 
         <div className="bg-app-bg-primary p-4 rounded-2xl border border-app-separator shadow-sm">
@@ -182,6 +250,11 @@ export const StockMovementCardPage: React.FC = () => {
           <div className="text-xl font-bold font-mono text-app-label-primary mt-1">
             {formatNumber(report?.closing_balance ?? 0, { maximumFractionDigits: 4 })}
           </div>
+          {report?.closing_value !== undefined && (
+            <div className="mt-1 text-[11px] text-app-label-tertiary">
+              القيمة: <span className="font-mono">{formatNumber(report.closing_value)}</span> د.ل
+            </div>
+          )}
         </div>
       </div>
 
@@ -236,6 +309,7 @@ export const StockMovementCardPage: React.FC = () => {
                 <th className="px-4 py-3 text-start font-medium">المرجع / البيان</th>
                 <th className="px-4 py-3 text-end font-medium">وارد (+)</th>
                 <th className="px-4 py-3 text-end font-medium">صادر (-)</th>
+                <th className="px-4 py-3 text-end font-medium">القيمة (د.ل)</th>
                 <th className="px-4 py-3 text-end font-medium">الرصيد التراكمي</th>
               </tr>
             </thead>
@@ -250,6 +324,9 @@ export const StockMovementCardPage: React.FC = () => {
                 </td>
                 <td className="px-4 py-2.5 text-end font-mono text-app-label-tertiary">-</td>
                 <td className="px-4 py-2.5 text-end font-mono text-app-label-tertiary">-</td>
+                <td className="px-4 py-2.5 text-end font-mono text-app-label-secondary">
+                  {report?.opening_value !== undefined ? formatNumber(report.opening_value) : "-"}
+                </td>
                 <td className="px-4 py-2.5 text-end font-mono font-bold">
                   {formatNumber(report?.opening_balance ?? 0, { maximumFractionDigits: 4 })}
                 </td>
@@ -257,7 +334,7 @@ export const StockMovementCardPage: React.FC = () => {
 
               {isLoading && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-app-label-secondary">
+                  <td colSpan={8} className="px-4 py-8 text-center text-app-label-secondary">
                     جاري تحميل الحركات...
                   </td>
                 </tr>
@@ -265,7 +342,7 @@ export const StockMovementCardPage: React.FC = () => {
 
               {isError && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-rose-600">
+                  <td colSpan={8} className="px-4 py-8 text-center text-rose-600">
                     حدث خطأ أثناء تحميل كرت حركة الصنف.
                   </td>
                 </tr>
@@ -273,7 +350,7 @@ export const StockMovementCardPage: React.FC = () => {
 
               {!isLoading && !isError && rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-app-label-secondary">
+                  <td colSpan={8} className="px-4 py-8 text-center text-app-label-secondary">
                     لا توجد حركات مسجلة لهذا الصنف خلال الفترة المحددة.
                   </td>
                 </tr>
@@ -287,7 +364,7 @@ export const StockMovementCardPage: React.FC = () => {
                     </td>
                     <td className="px-4 py-2.5 text-start">
                       <span className="inline-block rounded-md bg-app-fill-f1 px-2 py-0.5 text-[11px] font-medium text-app-label-primary">
-                        {GROUP_LABELS[row.group] || row.group}
+                        {groupLabel(row)}
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-start text-app-label-secondary">
@@ -296,10 +373,7 @@ export const StockMovementCardPage: React.FC = () => {
                     <td className="px-4 py-2.5 text-start">
                       <div className="flex flex-col">
                         {row.reference_document_type && (
-                          <span className="font-mono text-[11px] text-app-accent">
-                            {row.reference_document_type}{" "}
-                            {row.reference_id ? row.reference_id.slice(0, 8) : ""}
-                          </span>
+                          <span className="font-mono text-[11px] text-app-accent">{referenceLabel(row)}</span>
                         )}
                         <span className="text-app-label-secondary text-[11px]">
                           {row.reason}
@@ -311,6 +385,13 @@ export const StockMovementCardPage: React.FC = () => {
                     </td>
                     <td className="px-4 py-2.5 text-end font-mono text-rose-600 font-medium">
                       {row.out > 0 ? `-${formatNumber(row.out, { maximumFractionDigits: 4 })}` : "-"}
+                    </td>
+                    <td className="px-4 py-2.5 text-end font-mono text-app-label-secondary" title={`تكلفة الوحدة: ${formatNumber(row.unit_cost)}`}>
+                      {row.in > 0 && row.in_value !== undefined
+                        ? formatNumber(row.in_value)
+                        : row.out > 0 && row.out_value !== undefined
+                          ? formatNumber(row.out_value)
+                          : "-"}
                     </td>
                     <td className="px-4 py-2.5 text-end font-mono font-bold">
                       {formatNumber(row.balance, { maximumFractionDigits: 4 })}
@@ -333,6 +414,9 @@ export const StockMovementCardPage: React.FC = () => {
                 <td className="px-4 py-3 text-end font-mono text-rose-600">
                   -{formatNumber(report?.totals.out ?? 0, { maximumFractionDigits: 4 })}
                 </td>
+                <td className="px-4 py-3 text-end font-mono text-app-label-secondary">
+                  {report?.closing_value !== undefined ? formatNumber(report.closing_value) : "-"}
+                </td>
                 <td className="px-4 py-3 text-end font-mono font-extrabold text-app-accent">
                   {formatNumber(report?.closing_balance ?? 0, { maximumFractionDigits: 4 })}
                 </td>
@@ -341,6 +425,60 @@ export const StockMovementCardPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      <PrintDialog open={printing && Boolean(report)} onClose={() => setPrinting(false)} title="طباعة كرت حركة الصنف">
+        {report && (
+          <PrintDocument
+            title="كرت حركة الصنف"
+            number={`${report.item.code} — ${report.item.name}`}
+            meta={[
+              { label: "الفترة", value: `${from || "البداية"} — ${to || "اليوم"}` },
+              { label: "المخزن", value: warehouses?.find((w) => w.id === warehouseId)?.name ?? "كل المخازن" },
+              { label: "الوحدة", value: report.item.unit ?? "—" },
+              { label: "رصيد أول المدة", value: qty(report.opening_balance) },
+              { label: "رصيد آخر المدة", value: qty(report.closing_balance) },
+            ]}
+            signatures={["أمين المخزن", "المحاسب"]}
+          >
+            <PrintTable head={["التاريخ", "نوع الحركة", "المخزن", "المرجع", "وارد", "صادر", "القيمة", "الرصيد"]}>
+              <tr className="font-semibold">
+                <Cell colSpan={6}>رصيد أول المدة</Cell>
+                <Cell className="text-end font-mono">
+                  {report.opening_value !== undefined ? formatNumber(report.opening_value) : ""}
+                </Cell>
+                <Cell className="text-end font-mono">{qty(report.opening_balance)}</Cell>
+              </tr>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <Cell className="font-mono">{row.date ? formatDateTime(row.date) : ""}</Cell>
+                  <Cell>{groupLabel(row)}</Cell>
+                  <Cell>{row.warehouse?.name ?? ""}</Cell>
+                  <Cell>{referenceLabel(row)}</Cell>
+                  <Cell className="text-end font-mono">{row.in > 0 ? qty(row.in) : ""}</Cell>
+                  <Cell className="text-end font-mono">{row.out > 0 ? qty(row.out) : ""}</Cell>
+                  <Cell className="text-end font-mono">
+                    {row.in > 0 && row.in_value !== undefined
+                      ? formatNumber(row.in_value)
+                      : row.out > 0 && row.out_value !== undefined
+                        ? formatNumber(row.out_value)
+                        : ""}
+                  </Cell>
+                  <Cell className="text-end font-mono">{qty(row.balance)}</Cell>
+                </tr>
+              ))}
+              <tr className="font-bold">
+                <Cell colSpan={4}>الإجمالي ورصيد آخر المدة</Cell>
+                <Cell className="text-end font-mono">{qty(report.totals.in)}</Cell>
+                <Cell className="text-end font-mono">{qty(report.totals.out)}</Cell>
+                <Cell className="text-end font-mono">
+                  {report.closing_value !== undefined ? formatNumber(report.closing_value) : ""}
+                </Cell>
+                <Cell className="text-end font-mono">{qty(report.closing_balance)}</Cell>
+              </tr>
+            </PrintTable>
+          </PrintDocument>
+        )}
+      </PrintDialog>
     </div>
   );
 };

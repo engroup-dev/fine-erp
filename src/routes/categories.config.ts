@@ -56,7 +56,7 @@ export const categoryGroups: CategoryGroup[] = [
     description: "سجل قطع المخزون، أوامر التقطيع والتصنيع، وخلطات الفوم",
     icon: Factory,
     path: "/hub/production",
-    itemIds: ["inventory", "stock-counts", "reorder-report", "stagnant-stock", "orders", "manufacturing", "assembly-orders", "cutter"],
+    itemIds: ["inventory", "stock-counts", "reorder-report", "movement-summary", "stagnant-stock", "orders", "manufacturing", "assembly-orders", "cutter"],
     get items() {
       return findItems(this.itemIds);
     },

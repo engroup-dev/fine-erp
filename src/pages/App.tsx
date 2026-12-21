@@ -17,6 +17,7 @@ import { SalesMarginReportPage } from "./reports/SalesMarginReportPage";
 import { InstallmentsPage } from "./sales/InstallmentsPage";
 import { INSTALLMENT_ROLES } from "../api/endpoints/installments";
 import { StockMovementCardPage } from "./inventory/StockMovementCardPage";
+import { MovementSummaryPage } from "./inventory/MovementSummaryPage";
 import { useIsCompanyWide } from "../hooks/useAccounting";
 import UsersRoutes from "../routes/UsersRoutes";
 import ClientsRoutes from "../routes/ClientsRoutes";
@@ -284,6 +285,14 @@ const App = () => {
               element={
                 <AuthorizedRoute allowedRoles={["owner", "admin"]}>
                   <UsersRoutes />
+                </AuthorizedRoute>
+              }
+            />
+            <Route
+              path="inventory/movement-summary"
+              element={
+                <AuthorizedRoute allowedRoles={STOCK_MOVEMENT_CARD_ROLES}>
+                  <MovementSummaryPage />
                 </AuthorizedRoute>
               }
             />
