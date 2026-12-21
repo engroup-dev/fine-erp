@@ -11,6 +11,7 @@ import { recordSystemVersion } from "../api/endpoints/system";
 import { OwnerDashboardPage } from "./OwnerDashboardPage";
 import { FinancialReportsPage } from "./accounting/FinancialReportsPage";
 import { DebtorStatementsPage } from "./accounting/DebtorStatementsPage";
+import { CreditorStatementsPage } from "./accounting/CreditorStatementsPage";
 import { BundleSalesReportPage } from "./reports/BundleSalesReportPage";
 import { SalesMarginReportPage } from "./reports/SalesMarginReportPage";
 import { InstallmentsPage } from "./sales/InstallmentsPage";
@@ -478,6 +479,14 @@ const App = () => {
               element={
                 <AuthorizedRoute allowedRoles={DEBTOR_STATEMENT_ROLES}>
                   <DebtorStatementsPage />
+                </AuthorizedRoute>
+              }
+            />
+            <Route
+              path="reports/creditors"
+              element={
+                <AuthorizedRoute allowedRoles={DEBTOR_STATEMENT_ROLES}>
+                  <CreditorStatementsPage />
                 </AuthorizedRoute>
               }
             />

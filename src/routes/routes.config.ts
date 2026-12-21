@@ -280,6 +280,7 @@ export const navItems: AppNavItem[] = [
   { id: "fixed-assets", path: "/accounting/assets", label: "الأصول الثابتة", icon: Building, allowedRoles: ["owner", "admin", "accounting-manager"], permission: "view-accounting" },
   { id: "reports", path: "/reports", label: "التقارير المالية", icon: BarChart3, allowedRoles: ["owner", "admin", "accounting-manager", "treasury-officer", "unit_manager", "manager", "foam-manager", "cutter-manager", "furniture-manager", "store-manager", "procurement-manager"], permission: "view-accounting" },
   { id: "debtor-statements", path: "/reports/debtors", label: "كشف حساب المدينين", icon: FileSpreadsheet, allowedRoles: DEBTOR_STATEMENT_ROLES, permission: "view-debtor-statements" },
+  { id: "creditor-statements", path: "/reports/creditors", label: "كشف حساب الدائنين", icon: FileSpreadsheet, allowedRoles: DEBTOR_STATEMENT_ROLES, permission: "view-debtor-statements" },
   { id: "sales-margin", path: "/reports/sales-margin", label: "هامش ربح المبيعات", icon: TrendingUp, allowedRoles: SALES_MARGIN_ROLES, permission: "view-accounting" },
   { id: "reports-bundles", path: "/reports/bundles", label: "تقرير مبيعات الحزم", icon: Package2, allowedRoles: ["owner", "admin", "store-manager", "pos-cashier", "unit_manager", "manager"], permission: "view-accounting" },
   { id: "users", path: "/users", label: "المستخدمون والصلاحيات", icon: ShieldCheck, allowedRoles: ["owner", "admin"] },
