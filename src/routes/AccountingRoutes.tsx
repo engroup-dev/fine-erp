@@ -8,6 +8,8 @@ import { FinancialReportsPage } from "../pages/accounting/FinancialReportsPage";
 import { OverheadExpensesPage } from "../pages/accounting/OverheadExpensesPage";
 import { FixedAssetsPage } from "../pages/accounting/FixedAssetsPage";
 import { FiscalPeriodsPage } from "../pages/accounting/FiscalPeriodsPage";
+import { AccountStatementPage } from "../pages/accounting/AccountStatementPage";
+import { ACCOUNT_STATEMENT_ROLES } from "./routes.config";
 
 import { AuthorizedRoute } from "../components/AuthorizedRoute";
 
@@ -36,6 +38,14 @@ export const AccountingRoutes: React.FC = () => {
         element={
           <AuthorizedRoute allowedRoles={["owner", "admin", "accounting-manager"]}>
             <AccountDetailPage />
+          </AuthorizedRoute>
+        }
+      />
+      <Route
+        path="statement"
+        element={
+          <AuthorizedRoute allowedRoles={ACCOUNT_STATEMENT_ROLES}>
+            <AccountStatementPage />
           </AuthorizedRoute>
         }
       />

@@ -212,6 +212,16 @@ export interface TrialBalance {
   balanced: boolean;
 }
 
+/** Summary statement of one account (user note, Dec 20, 2026: «كشف إجمالي»). */
+export interface AccountSummary {
+  from: string | null;
+  to: string | null;
+  view: "children" | "leaf";
+  rows: TrialBalanceRow[];
+  totals: TrialBalance["totals"];
+  account: { id: string; account_code: string; name: string; type: AccountType };
+}
+
 export interface ReportRow {
   account_code: string;
   name: string;
@@ -332,6 +342,20 @@ export const accountingApi = {
         company_wide: params?.company_wide || undefined,
         include_children: params?.include_children ? 1 : undefined,
         currency: params?.currency || undefined,
+      },
+    }),
+
+  getAccountSummary: (
+    accountId: string,
+    params?: { from?: string; to?: string; view?: "children" | "leaf"; include_zero?: boolean; company_wide?: boolean }
+  ) =>
+    apiClient.get<AccountSummary>(`/accounts/${accountId}/summary`, {
+      params: {
+        from: params?.from || undefined,
+        to: params?.to || undefined,
+        view: params?.view,
+        include_zero: params?.include_zero ? 1 : undefined,
+        company_wide: params?.company_wide || undefined,
       },
     }),
 

@@ -19,6 +19,7 @@ import {
   Warehouse,
   Droplets,
   FileSpreadsheet,
+  FileText,
   Factory,
   ClipboardList,
   Layers,
@@ -120,6 +121,24 @@ export const DEBTOR_STATEMENT_ROLES = [
   "manager",
   "unit_manager",
   "treasury-officer",
+];
+
+/**
+ * Who opens «كشف حساب» for any account (user note, Dec 20, 2026): the roles
+ * that already see the financial reports.
+ */
+export const ACCOUNT_STATEMENT_ROLES = [
+  "owner",
+  "admin",
+  "accounting-manager",
+  "treasury-officer",
+  "unit_manager",
+  "manager",
+  "foam-manager",
+  "cutter-manager",
+  "furniture-manager",
+  "store-manager",
+  "procurement-manager",
 ];
 
 export const SALES_MARGIN_ROLES = [
@@ -254,6 +273,7 @@ export const navItems: AppNavItem[] = [
   { id: "work-shifts", path: "/hr/shifts", label: "الورديات والعمل الإضافي", icon: Clock, allowedRoles: ["owner", "admin", "hr-manager", "accounting-manager", "unit_manager", "manager", "foam-manager", "cutter-manager", "furniture-manager", "store-manager", "procurement-manager"], permission: "view-hr" },
   { id: "journal", path: "/accounting/journal", label: "دفتر اليومية", icon: BookOpenText, allowedRoles: ["owner", "admin", "accounting-manager"], permission: "view-accounting" },
   { id: "accounts", path: "/accounting/accounts", label: "شجرة الحسابات", icon: ListTree, allowedRoles: ["owner", "admin", "accounting-manager"], permission: "view-accounting" },
+  { id: "account-statement", path: "/accounting/statement", label: "كشف حساب", icon: FileText, allowedRoles: ACCOUNT_STATEMENT_ROLES, permission: "view-accounting" },
   { id: "trial-balance", path: "/accounting/trial-balance", label: "ميزان المراجعة", icon: Scale, allowedRoles: ["owner", "admin", "accounting-manager"], permission: "view-accounting" },
   { id: "fiscal-periods", path: "/accounting/periods", label: "الفترات المحاسبية", icon: CalendarClock, allowedRoles: ["owner", "admin", "accounting-manager"], permission: "view-accounting" },
   { id: "overhead", path: "/accounting/overhead", label: "المصاريف العمومية", icon: Droplets, allowedRoles: ["owner", "admin", "accounting-manager"], permission: "view-accounting" },

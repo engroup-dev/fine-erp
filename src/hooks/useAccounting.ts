@@ -124,6 +124,20 @@ export function useAccount(accountId?: string) {
   });
 }
 
+export function useAccountSummary(
+  accountId: string | undefined,
+  params: { from?: string; to?: string; view?: "children" | "leaf"; include_zero?: boolean },
+  enabled = true,
+) {
+  const companyWide = useIsCompanyWide();
+  return useQuery({
+    queryKey: ["accountSummary", accountId, params, companyWide],
+    queryFn: async () =>
+      (await accountingApi.getAccountSummary(accountId as string, { ...params, company_wide: companyWide })).data,
+    enabled: Boolean(accountId) && enabled,
+  });
+}
+
 export function useAccountLedger(
   accountId?: string,
   params?: Omit<AccountLedgerParams, "company_wide" | "all">
