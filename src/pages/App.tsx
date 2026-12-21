@@ -6,6 +6,7 @@ import LoginPage from "./auth/LoginPage";
 import ChangePasswordPage from "./auth/ChangePasswordPage";
 import ProtectedRoute from "../components/ProtectedRoute";
 import { ServerConfigDialog } from "../components/settings/ServerConfigDialog";
+import { OPEN_SERVER_SETTINGS_EVENT } from "../lib/utils/serverSettings";
 import { ForceUpdateDialog } from "../components/layout/ForceUpdateDialog";
 import { recordSystemVersion } from "../api/endpoints/system";
 import { OwnerDashboardPage } from "./OwnerDashboardPage";
@@ -127,9 +128,13 @@ const App = () => {
       }
     };
 
+    const openSettings = () => setIsServerModalOpen(true);
+
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener(OPEN_SERVER_SETTINGS_EVENT, openSettings);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener(OPEN_SERVER_SETTINGS_EVENT, openSettings);
     };
   }, []);
 
