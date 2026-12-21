@@ -161,6 +161,8 @@ export interface StockLot {
   status: "available" | "reserved" | "consumed" | "quarantined";
   attribute_values?: Record<string, any>;
   production_batch_id?: string;
+  /** The lot's batch (id and status), across units; absent on older backends. */
+  production_batch?: { id: string; status: string } | null;
   /** Ordinal position within a foam production run; null for non-foam lots. */
   sequence_in_batch?: number;
   /** Measured at grading; part of the block code. Null for non-foam lots. */

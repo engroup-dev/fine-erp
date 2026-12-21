@@ -20,10 +20,23 @@ export function useCutterOrder(id?: string) {
   });
 }
 
-export function useAvailableFoamBlocks(params?: { page?: number }) {
+/**
+ * Every available foam block, all pages. The endpoint pages at 50 by default and
+ * the pickers search on the client, so loading one page hid the larger blocks
+ * (user note, Dec 20, 2026: items with stock missing from manufacturing).
+ */
+export function useAvailableFoamBlocks() {
   return useQuery({
-    queryKey: ["availableFoamBlocks", params],
-    queryFn: async () => (await cutterApi.getAvailableFoamBlocks(params)).data,
+    queryKey: ["availableFoamBlocks", "all"],
+    queryFn: async () => {
+      const perPage = 200;
+      const first = (await cutterApi.getAvailableFoamBlocks({ page: 1, per_page: perPage })).data;
+      const data = [...first.data];
+      for (let page = 2; page <= first.last_page; page++) {
+        data.push(...(await cutterApi.getAvailableFoamBlocks({ page, per_page: perPage })).data.data);
+      }
+      return { ...first, data, current_page: 1, last_page: 1 };
+    },
   });
 }
 

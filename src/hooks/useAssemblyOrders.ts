@@ -110,20 +110,29 @@ export const assemblyComponentLotsQuery = (queryClient: QueryClient, itemId?: st
       return { lots: stocked, unverified, excludedOpenBatch: 0, truncated };
     }
 
-    const batches = await queryClient.fetchQuery({
-      queryKey: ["productionBatches", "statusIds"],
-      queryFn: fetchBatchStatusIds,
-      staleTime: 30_000,
-    });
+    // The backend sends each lot's batch status, across units (blocks moved in
+    // from the foam unit keep their batch). Only an older backend without it
+    // falls back to the batches list, which furniture roles cannot read
+    // (user note, Dec 20, 2026: items with stock missing from manufacturing).
+    const needsList = stocked.some((lot) => lot.production_batch_id && !lot.production_batch);
+    const batches = needsList
+      ? await queryClient.fetchQuery({
+          queryKey: ["productionBatches", "statusIds"],
+          queryFn: fetchBatchStatusIds,
+          staleTime: 30_000,
+        })
+      : null;
     let excludedOpenBatch = 0;
     const lots = stocked.filter((lot) => {
       const batchId = lot.production_batch_id;
       if (!batchId) return true;
-      if (batches?.open.has(batchId)) {
+      const status = lot.production_batch?.status;
+      const isOpen = status ? status !== "closed" : Boolean(batches?.open.has(batchId));
+      if (isOpen) {
         excludedOpenBatch += 1;
         return false;
       }
-      if (!batches?.closed.has(batchId)) unverified.add(lot.id);
+      if (!status && !batches?.closed.has(batchId)) unverified.add(lot.id);
       return true;
     });
     return { lots, unverified, excludedOpenBatch, truncated };

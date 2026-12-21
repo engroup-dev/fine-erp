@@ -85,22 +85,19 @@ export function AsyncSearchableSelect<T>({
     staleTime: 30_000,
   });
 
+  const { getOptionId } = selectProps;
+  // The chosen item stays chosen even when it is not on the loaded page. Picking
+  // clears the search, which reloads the first page; clearing the value whenever
+  // it fell off that page un-picked every item found by search (user note,
+  // Dec 20, 2026: «some items do not appear in manufacturing»).
   const options = useMemo(() => {
     const pages = query.data?.pages ?? [];
-    return pages.flatMap((p) => (p as { data: T[] }).data);
-  }, [query.data]);
-
-  useEffect(() => {
-    if (
-      value &&
-      !options.some(
-        (o) => selectProps.getOptionId(o) === selectProps.getOptionId(value)
-      ) &&
-      !query.isFetching
-    ) {
-      onChange(null);
+    const loaded = pages.flatMap((p) => (p as { data: T[] }).data);
+    if (value && !loaded.some((o) => getOptionId(o) === getOptionId(value))) {
+      return [value, ...loaded];
     }
-  }, [options, value, onChange, query.isFetching, selectProps]);
+    return loaded;
+  }, [query.data, value, getOptionId]);
 
   return (
     <div className="relative w-full" dir="rtl">
