@@ -173,6 +173,20 @@ export function useJournalEntry(id?: string) {
   });
 }
 
+export function useCreateManualEntriesBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: accountingApi.createManualEntriesBatch,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["journalEntries"] });
+      qc.invalidateQueries({ queryKey: ["accounts"] });
+      qc.invalidateQueries({ queryKey: ["trialBalance"] });
+      qc.invalidateQueries({ queryKey: ["accountLedger"] });
+      qc.invalidateQueries({ queryKey: ["accountSummary"] });
+    },
+  });
+}
+
 export function useCreateManualEntry() {
   const qc = useQueryClient();
   return useMutation({

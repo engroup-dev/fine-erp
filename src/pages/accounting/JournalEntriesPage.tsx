@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BookOpenText, Plus, AlertTriangle, Trash2, ChevronDown, ChevronUp, PencilLine, Undo2, Search, Printer, FileSpreadsheet } from "lucide-react";
+import { BookOpenText, Plus, AlertTriangle, Trash2, ChevronDown, ChevronUp, PencilLine, Undo2, Search, Printer, FileSpreadsheet, Copy, Layers } from "lucide-react";
 import { useClients } from "../../hooks/useClients";
 import { useEmployeesForParty } from "../../hooks/useEmployees";
 import { useOperatingUnits } from "../../hooks/usePartners";
@@ -25,6 +25,7 @@ import { DataTable, useDataTable } from "../../components/ui/DataTable";
 import { useJournalLinesColumns } from "../../components/table-columns/journalLinesColumns";
 import { EMPLOYEE_ADVANCES_ROOT_CODE, accountSubtreeIds, leafAccounts } from "../../lib/utils/coa";
 import { debitsFirst, journalSidePrefix } from "../../lib/utils/journalSides";
+import { BatchJournalDialog } from "../../components/accounting/BatchJournalDialog";
 
 const num = (v: string): number => {
   const n = Number(v);
@@ -196,6 +197,7 @@ export const JournalEntriesPage: React.FC = () => {
   }, [searchParams]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [showBatch, setShowBatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [description, setDescription] = useState("");
@@ -362,6 +364,33 @@ export const JournalEntriesPage: React.FC = () => {
     if (all) setBook(all);
   };
 
+  /** User note (Dec 20, 2026): start a new entry from an existing one's lines. */
+  const copyAsNew = (entry: JournalEntry) => {
+    setError(null);
+    setDescription(entry.description ?? "");
+    setEntryDate("");
+    setEntryType(MANUAL_ENTRY_TYPES.includes(entry.entry_type) ? entry.entry_type : "manual");
+    setLines(
+      debitsFirst(entry.lines ?? []).map((line) => {
+        const isDebit = Number(line.debit) > 0;
+        const foreign = Boolean(line.currency && line.original_amount);
+        return {
+          ...emptyLine(isDebit ? "debit" : "credit"),
+          account_code: line.account?.account_code ?? "",
+          client_id: line.client_id ?? "",
+          employee_id: line.employee_id ?? "",
+          amount: String(Number(isDebit ? line.debit : line.credit)),
+          memo: line.memo ?? "",
+          is_foreign: foreign,
+          currency: line.currency ?? "USD",
+          original_amount: foreign ? String(Number(line.original_amount)) : "",
+          fx_rate: line.fx_rate ? String(Number(line.fx_rate)) : "",
+        };
+      }),
+    );
+    setShowForm(true);
+  };
+
   const openReverse = (entry: JournalEntry) => {
     setReversing(entry);
     setReverseDate(today());
@@ -391,7 +420,7 @@ export const JournalEntriesPage: React.FC = () => {
             دفتر اليومية (Journal)
           </h1>
           <p className="text-xs text-app-label-secondary mt-1">
-            كل قيد هنا مُرحّل تلقائيًا من عملية تشغيلية أو مُدخل يدويًا كتسوية. القيود المؤتمتة للقراءة فقط.
+            القيود المؤتمتة تُرحّل من العمليات وهي للقراءة فقط. القيود اليدوية بسيطة (طرفان) أو مركبة (عدة أسطر)، فرادى أو دفعة واحدة.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -411,12 +440,24 @@ export const JournalEntriesPage: React.FC = () => {
           >
             <Printer className="w-4 h-4" /> طباعة الدفتر
           </button>
-          <button
-            onClick={() => { setShowForm(true); setError(null); }}
-            className="flex items-center gap-1.5 rounded-xl bg-app-accent px-3 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90"
-          >
-            <PencilLine className="w-4 h-4" /> قيد تسوية يدوي
-          </button>
+          {/* Only the owner and accounting managers may post manual entries (the backend refuses others). */}
+          {canReverse && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowBatch(true)}
+                className="flex items-center gap-1.5 rounded-xl border border-app-accent px-3 py-2 text-xs font-bold text-app-accent hover:bg-app-accent/10"
+              >
+                <Layers className="w-4 h-4" /> قيود متعددة
+              </button>
+              <button
+                onClick={() => { setShowForm(true); setError(null); }}
+                className="flex items-center gap-1.5 rounded-xl bg-app-accent px-3 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90"
+              >
+                <PencilLine className="w-4 h-4" /> قيد يومية جديد
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -525,6 +566,16 @@ export const JournalEntriesPage: React.FC = () => {
                       >
                         <Printer className="w-3.5 h-3.5" /> طباعة السند
                       </button>
+                      {canReverse && (
+                        <button
+                          type="button"
+                          onClick={() => copyAsNew(entry)}
+                          title="فتح قيد جديد بنفس الأسطر لتعديله وترحيله"
+                          className="flex items-center gap-1.5 rounded-xl border border-app-separator px-3 py-1.5 font-semibold text-app-label-primary hover:bg-app-fill-f1"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> نسخ كقيد جديد
+                        </button>
+                      )}
                       {canReverse && isReversible(entry) && (
                         <button
                           type="button"
@@ -570,9 +621,9 @@ export const JournalEntriesPage: React.FC = () => {
         <DialogContent size="2xl">
           <DialogHeader>
             <div>
-              <DialogTitle>قيد تسوية يدوي</DialogTitle>
+              <DialogTitle>قيد يومية (بسيط أو مركب)</DialogTitle>
               <DialogDescription>
-                للتصحيحات فقط (ACC-04). لن يُقبل القيد ما لم يتساوَ طرفاه.
+                قيد بسيط: سطر مدين وسطر دائن. قيد مركب: أضف ما يلزم من أسطر. لن يُقبل القيد ما لم يتساوَ طرفاه.
               </DialogDescription>
             </div>
             <DialogClose />
@@ -587,9 +638,9 @@ export const JournalEntriesPage: React.FC = () => {
 
             <form id="journal-entry-form" onSubmit={submit} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-app-label-secondary mb-1">وصف القيد / سبب التسوية</label>
+                <label className="block text-xs font-semibold text-app-label-secondary mb-1">وصف القيد</label>
                 <input
-                  type="text" required placeholder="وصف القيد — سبب التسوية"
+                  type="text" required placeholder="وصف القيد"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   className="w-full px-3 py-2 border rounded-xl bg-app-bg-secondary text-xs border-app-separator focus:border-app-accent focus:outline-none"
@@ -910,6 +961,8 @@ export const JournalEntriesPage: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {showBatch && <BatchJournalDialog open onClose={() => setShowBatch(false)} accounts={accounts ?? []} />}
 
       <PrintDialog open={voucher !== null} onClose={() => setVoucher(null)} title="طباعة سند القيد">
         {voucher && (
