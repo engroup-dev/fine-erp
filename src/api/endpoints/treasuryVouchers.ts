@@ -37,6 +37,8 @@ export interface TreasuryVoucher {
   payee?: string | null;
   /** User note (Dec 10, 2026): the bank's transaction number, on bank-account vouchers. */
   bank_reference?: string | null;
+  /** The paper document behind the voucher (user note, Dec 20, 2026). */
+  document_number?: string | null;
   /**
    * Only on the single-voucher read: the customer's or supplier's ledger
    * balance as of the voucher date, debit minus credit (positive = owes us).
@@ -109,6 +111,7 @@ export interface CreateTreasuryVoucherPayload {
   payee?: string;
   /** Required by the backend when the treasury is a bank account (BANK_REFERENCE_REQUIRED). */
   bank_reference?: string;
+  document_number?: string;
   description: string;
   operating_unit_id?: string;
 }
