@@ -34,6 +34,7 @@ export const TreasuryTransferDialog: React.FC<TreasuryTransferDialogProps> = ({
   const today = localDateIso();
   const [transferDate, setTransferDate] = useState(today);
   const [notes, setNotes] = useState("");
+  const [documentNumber, setDocumentNumber] = useState("");
   const [operatingUnitId, setOperatingUnitId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -52,6 +53,7 @@ export const TreasuryTransferDialog: React.FC<TreasuryTransferDialogProps> = ({
       setFxRate("");
       setTransferDate(localDateIso());
       setNotes("");
+      setDocumentNumber("");
       setOperatingUnitId("");
       setError(null);
     }
@@ -128,6 +130,7 @@ export const TreasuryTransferDialog: React.FC<TreasuryTransferDialogProps> = ({
       amount: numAmount,
       transfer_date: transferDate || undefined,
       notes: notes.trim() || undefined,
+      document_number: documentNumber.trim() || undefined,
       operating_unit_id:
         isCompanyWide && operatingUnitId ? operatingUnitId : undefined,
     };
@@ -296,6 +299,22 @@ export const TreasuryTransferDialog: React.FC<TreasuryTransferDialogProps> = ({
                 />
               </div>
             )}
+
+            {/* User note (Dec 26, 2026): the paper document behind the transfer */}
+            <div>
+              <label htmlFor="transfer-document-number" className="block text-xs font-semibold text-app-label-secondary mb-1">
+                رقم المستند
+              </label>
+              <input
+                id="transfer-document-number"
+                type="text"
+                maxLength={100}
+                value={documentNumber}
+                onChange={(e) => setDocumentNumber(e.target.value)}
+                placeholder="رقم الصك أو الإيصال أو الحوالة (اختياري)"
+                className="w-full rounded-xl border border-app-separator bg-app-bg-secondary px-3 py-2 text-xs focus:border-app-accent focus:outline-none"
+              />
+            </div>
 
             {/* Notes */}
             <div>

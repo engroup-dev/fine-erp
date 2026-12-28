@@ -35,7 +35,7 @@ export const PosUnitPicker: React.FC = () => {
       </h3>
       <p className="mt-1 text-xs text-app-label-secondary">
         كل عملية بيع تُسجَّل على وحدة تشغيلية واحدة. اختر الوحدة التي تبيع منها للمتابعة — يمكنك تغييرها لاحقاً من
-        الشريط العلوي.
+        خانة الوحدة أعلى الفاتورة.
       </p>
 
       {isLoading && <p className="mt-4 text-xs text-app-label-secondary">جارٍ تحميل الوحدات…</p>}
@@ -68,7 +68,12 @@ export const PosUnitPicker: React.FC = () => {
             ) : (
               <Building2 className="h-4 w-4 shrink-0 text-app-label-secondary" />
             )}
-            <span className="flex-1">{unit.name}</span>
+            <span className="flex-1">
+              {unit.name}
+              {!unit.revenue_account_id && (
+                <span className="block text-[10px] font-normal text-app-status-yellow">بلا حساب إيرادات — لا تبيع قبل ربطها</span>
+              )}
+            </span>
           </button>
         ))}
       </div>

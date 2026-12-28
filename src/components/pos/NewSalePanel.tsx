@@ -170,6 +170,8 @@ interface NewSalePanelProps {
   /** A quotation the client came back with — its lines load into the cart. */
   loadedQuotation: Quotation | null;
   onQuotationDone: () => void;
+  /** Tells the page how many lines the cart holds, so it can ask before a unit switch empties it. */
+  onCartCountChange?: (count: number) => void;
   /**
    * FR-SLREP-008: on a unit running cashier shifts, cash goes through the open
    * shift's drawer only; with no open shift, cash checkout asks to open one.
@@ -177,7 +179,7 @@ interface NewSalePanelProps {
   shiftLock?: { enabled: boolean; shift: PosShift | null; isOwn?: boolean; isLoading?: boolean; onOpenShift: () => void };
 }
 
-export const NewSalePanel: React.FC<NewSalePanelProps> = ({ loadedQuotation, onQuotationDone, shiftLock }) => {
+export const NewSalePanel: React.FC<NewSalePanelProps> = ({ loadedQuotation, onQuotationDone, onCartCountChange, shiftLock }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const currentUnitId = useServerConfigStore((s) => s.operatingUnitId);
@@ -270,6 +272,10 @@ export const NewSalePanel: React.FC<NewSalePanelProps> = ({ loadedQuotation, onQ
   const isShiftLoading = Boolean(shiftLock?.enabled && shiftLock.isLoading) && method === "cash" && !isInternal;
   const needsShift =
     Boolean(shiftLock?.enabled) && !shiftLock?.isLoading && !shiftLock?.shift && method === "cash" && !isInternal;
+
+  useEffect(() => {
+    onCartCountChange?.(cart.length);
+  }, [cart.length, onCartCountChange]);
 
   // A quotation the client came back with fills the cart.
   useEffect(() => {
@@ -1634,7 +1640,6 @@ export const NewSalePanel: React.FC<NewSalePanelProps> = ({ loadedQuotation, onQ
                   handleScan();
                 }
               }}
-              autoFocus
               placeholder="امسح الباركود أو ملصق القطعة، أو اكتب الرمز ثم Enter"
               aria-label="مسح الباركود"
               className="w-full rounded-xl border border-app-separator bg-app-bg-secondary py-2 ps-9 pe-3 text-xs font-mono focus:border-app-accent focus:outline-none"

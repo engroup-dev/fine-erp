@@ -22,6 +22,8 @@ export interface TreasuryTransfer {
   amount_lyd: number | null;
   transfer_date: string;
   notes: string | null;
+  /** The paper document behind the transfer (cheque, slip, letter). */
+  document_number?: string | null;
   operating_unit_id?: string | null;
   created_by: {
     id: string;
@@ -74,6 +76,7 @@ export interface CreateTreasuryTransferPayload {
   fx_rate?: number;
   transfer_date?: string;
   notes?: string;
+  document_number?: string;
   operating_unit_id?: string;
 }
 

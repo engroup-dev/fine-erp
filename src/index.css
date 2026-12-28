@@ -167,3 +167,14 @@ body {
     display: none;
   }
 }
+
+/* Figures are typed, never stepped (see lib/utils/numberInputGuard.ts). */
+input[type="number"] {
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}

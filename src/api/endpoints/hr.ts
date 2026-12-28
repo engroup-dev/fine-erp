@@ -84,8 +84,8 @@ export interface Deduction {
   reason?: string;
 }
 
-/** HR-13: where payroll took an addition or a locked deduction line from. */
-export type PayLineSource = "pay_item" | "adjustment";
+/** HR-13: where payroll took an addition or a locked deduction line from; `manual` was typed on the payslip. */
+export type PayLineSource = "pay_item" | "adjustment" | "manual";
 
 /** HR-13: an allowance or bonus payroll added to gross pay (`type` is an allowance-types code). */
 export interface PayslipAddition {
@@ -131,9 +131,26 @@ export interface Payslip {
   gross_pay: string;
   deductions: Deduction[] | null;
   net_pay: string;
+  /** User note (Dec 26, 2026): set once the payslip was edited by hand; `calculated` is what payroll worked out. */
+  manual_edit?: {
+    calculated: Record<"base_pay" | "attendance_pay" | "overtime_pay", number>;
+    reason: string | null;
+    edited_at: string;
+  } | null;
   journal_entry_id: string | null;
   employee?: EmployeeRef;
   operating_unit?: { id: string; name: string };
+}
+
+/** Gross, net and advance recovery are the server's to work out. */
+export interface PayslipEditPayload {
+  base_pay: number;
+  attendance_pay: number;
+  overtime_pay: number;
+  additions: { type: string; amount: number }[];
+  deductions: { type: string; amount: number }[];
+  /** Required when a pay figure changes. */
+  reason?: string;
 }
 
 export interface PayrollRun {
@@ -290,15 +307,15 @@ export const hrApi = {
   /** `post` needs the treasury net pay leaves from (`cash_account_id`). */
   payrollAction: (
     id: string,
-    action: "calculate" | "submit" | "approve" | "mark-paid" | "post",
+    action: "calculate" | "submit" | "approve" | "mark-paid" | "post" | "reopen",
     body?: { cash_account_id: string },
   ) => apiClient.post<PayrollRun>(`/payroll-runs/${id}/${action}`, body),
 
   getPayslips: (runId: string) =>
     apiClient.get<{ data: Payslip[] }>(`/payroll-runs/${runId}/payslips`),
 
-  setDeductions: (payslipId: string, deductions: Deduction[]) =>
-    apiClient.put<Payslip>(`/payslips/${payslipId}/deductions`, { deductions }),
+  updatePayslip: (payslipId: string, payload: PayslipEditPayload) =>
+    apiClient.put<Payslip>(`/payslips/${payslipId}`, payload),
 
   getLeaveRequests: (params?: {
     status?: string;

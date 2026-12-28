@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BookOpenText, Plus, AlertTriangle, Trash2, ChevronDown, ChevronUp, PencilLine, Undo2, Search, Printer, FileSpreadsheet, Copy, Layers } from "lucide-react";
+import { BookOpenText, Plus, AlertTriangle, Trash2, ChevronDown, ChevronUp, PencilLine, Undo2, Search, Printer, FileSpreadsheet, Copy, Layers, ListPlus } from "lucide-react";
 import { useClients } from "../../hooks/useClients";
 import { useEmployeesForParty } from "../../hooks/useEmployees";
 import { useOperatingUnits } from "../../hooks/usePartners";
@@ -147,6 +147,10 @@ const calcLydAmount = (original: string, rate: string): string => {
   return val.toString();
 };
 
+/** Two lines, one per side: such an entry carries one amount. */
+const isSimpleEntry = (lines: Pick<FormLine, "side">[]) =>
+  lines.length === 2 && lines[0].side === "debit" && lines[1].side === "credit";
+
 /** The debit/credit breakdown shown inside an expanded journal entry row. */
 const JournalLinesTable: React.FC<{ lines: JournalLine[] }> = ({ lines }) => {
   const columns = useJournalLinesColumns();
@@ -197,6 +201,11 @@ export const JournalEntriesPage: React.FC = () => {
   }, [searchParams]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  /**
+   * User note (Dec 26, 2026): a simple entry is one debit account, one credit
+   * account and one amount for both; a compound one keeps an amount per line.
+   */
+  const [mode, setMode] = useState<"simple" | "compound">("simple");
   const [showBatch, setShowBatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -262,7 +271,25 @@ export const JournalEntriesPage: React.FC = () => {
     !client.account_id || client.account_id === accountId;
 
   const patchLine = (key: string, patch: Partial<FormLine>) =>
-    setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    setLines(
+      lines.map((l) => {
+        if (l.key === key) return { ...l, ...patch };
+        // A simple entry has one amount: its other side follows.
+        return mode === "simple" && patch.amount !== undefined ? { ...l, amount: patch.amount } : l;
+      }),
+    );
+
+  /** The amount of a simple entry, typed once. */
+  const setSimpleAmount = (amount: string) => setLines(lines.map((l) => ({ ...l, amount })));
+  const hasForeignLine = lines.some((l) => l.is_foreign);
+
+  const openForm = (next: "simple" | "compound") => {
+    // An unposted draft is kept, unless it belongs to the other form.
+    if (next !== mode) setLines([emptyLine("debit"), emptyLine("credit")]);
+    setMode(next);
+    setError(null);
+    setShowForm(true);
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -370,8 +397,7 @@ export const JournalEntriesPage: React.FC = () => {
     setDescription(entry.description ?? "");
     setEntryDate("");
     setEntryType(MANUAL_ENTRY_TYPES.includes(entry.entry_type) ? entry.entry_type : "manual");
-    setLines(
-      debitsFirst(entry.lines ?? []).map((line) => {
+    const copied = debitsFirst(entry.lines ?? []).map((line): FormLine => {
         const isDebit = Number(line.debit) > 0;
         const foreign = Boolean(line.currency && line.original_amount);
         return {
@@ -386,8 +412,10 @@ export const JournalEntriesPage: React.FC = () => {
           original_amount: foreign ? String(Number(line.original_amount)) : "",
           fx_rate: line.fx_rate ? String(Number(line.fx_rate)) : "",
         };
-      }),
-    );
+    });
+    setLines(copied);
+    // Two foreign lines may carry two rates, which one amount cannot follow.
+    setMode(isSimpleEntry(copied) && copied.filter((l) => l.is_foreign).length < 2 ? "simple" : "compound");
     setShowForm(true);
   };
 
@@ -451,10 +479,18 @@ export const JournalEntriesPage: React.FC = () => {
                 <Layers className="w-4 h-4" /> قيود متعددة
               </button>
               <button
-                onClick={() => { setShowForm(true); setError(null); }}
+                type="button"
+                onClick={() => openForm("compound")}
+                className="flex items-center gap-1.5 rounded-xl border border-app-accent px-3 py-2 text-xs font-bold text-app-accent hover:bg-app-accent/10"
+              >
+                <ListPlus className="w-4 h-4" /> قيد مركب
+              </button>
+              <button
+                type="button"
+                onClick={() => openForm("simple")}
                 className="flex items-center gap-1.5 rounded-xl bg-app-accent px-3 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90"
               >
-                <PencilLine className="w-4 h-4" /> قيد يومية جديد
+                <PencilLine className="w-4 h-4" /> قيد بسيط
               </button>
             </>
           )}
@@ -621,9 +657,11 @@ export const JournalEntriesPage: React.FC = () => {
         <DialogContent size="2xl">
           <DialogHeader>
             <div>
-              <DialogTitle>قيد يومية (بسيط أو مركب)</DialogTitle>
+              <DialogTitle>{mode === "simple" ? "قيد يومية بسيط" : "قيد يومية مركب"}</DialogTitle>
               <DialogDescription>
-                قيد بسيط: سطر مدين وسطر دائن. قيد مركب: أضف ما يلزم من أسطر. لن يُقبل القيد ما لم يتساوَ طرفاه.
+                {mode === "simple"
+                  ? "حساب مدين وحساب دائن وقيمة واحدة تُسجَّل على الطرفين."
+                  : "أضف ما يلزم من أسطر لكل طرف. لن يُقبل القيد ما لم يتساوَ طرفاه."}
               </DialogDescription>
             </div>
             <DialogClose />
@@ -667,11 +705,35 @@ export const JournalEntriesPage: React.FC = () => {
                 />
               </label>
 
+              {mode === "simple" && (
+                <label className="block text-xs font-semibold text-app-label-secondary">
+                  القيمة (LYD)
+                  <input
+                    type="number"
+                    step="0.0001"
+                    min="0.0001"
+                    required
+                    placeholder="القيمة"
+                    value={lines[0].amount}
+                    readOnly={hasForeignLine}
+                    onChange={(e) => setSimpleAmount(e.target.value)}
+                    className={`mt-1 block w-48 rounded-xl border border-app-separator px-3 py-2 font-mono text-sm focus:border-app-accent focus:outline-none ${
+                      hasForeignLine ? "cursor-not-allowed bg-app-fill-f1" : "bg-app-bg-secondary text-app-label-primary"
+                    }`}
+                  />
+                  {hasForeignLine && (
+                    <span className="text-[10px] font-normal text-app-label-tertiary">تُحسب من المبلغ الأصلي وسعر الصرف أدناه.</span>
+                  )}
+                </label>
+              )}
+
               {lines.map((l) => (
                 <div key={l.key} className="rounded-xl border border-app-separator bg-app-bg-secondary/40 p-2.5 space-y-2">
                   <div className="flex gap-2 items-end">
                     <div className="flex flex-col flex-1">
-                      <label className="block text-[10px] font-semibold text-app-label-secondary mb-0.5">الحساب</label>
+                      <label className="block text-[10px] font-semibold text-app-label-secondary mb-0.5">
+                        {mode === "compound" ? "الحساب" : l.side === "debit" ? "من حساب (المدين)" : "إلى حساب (الدائن)"}
+                      </label>
                       <SearchableSelect<{ id: string; account_code: string; name: string; type?: string }>
                         options={leafAccounts(accounts ?? [], ["122"])}
                         value={
@@ -763,6 +825,8 @@ export const JournalEntriesPage: React.FC = () => {
                         </select>
                       </div>
                     )}
+                    {mode === "compound" && (
+                    <>
                     <div className="flex flex-col">
                       <label className="block text-[10px] font-semibold text-app-label-secondary mb-0.5">الطرف</label>
                       <select
@@ -792,6 +856,8 @@ export const JournalEntriesPage: React.FC = () => {
                         }`}
                       />
                     </div>
+                    </>
+                    )}
                     <div className="flex flex-col">
                       <label className="block text-[10px] font-semibold text-app-label-secondary mb-0.5">البيان</label>
                       <input
@@ -833,6 +899,8 @@ export const JournalEntriesPage: React.FC = () => {
                         <span className="text-[11px] font-medium">تسوية رصيد قديم غير محدد بموظف</span>
                       </label>
                     )}
+                    {/* One amount follows one exchange rate: in a simple entry only one side is in foreign currency. */}
+                    {(mode === "compound" || l.is_foreign || !hasForeignLine) && (
                     <label className="flex items-center gap-1.5 cursor-pointer text-app-label-secondary hover:text-app-label-primary">
                       <input
                         type="checkbox"
@@ -861,6 +929,7 @@ export const JournalEntriesPage: React.FC = () => {
                       />
                       <span className="text-[11px] font-medium">عملة أجنبية</span>
                     </label>
+                    )}
 
                     {l.is_foreign && (
                       <div className="flex flex-wrap items-center gap-2">
@@ -917,6 +986,8 @@ export const JournalEntriesPage: React.FC = () => {
                   </div>
                 </div>
               ))}
+              {mode === "compound" && (
+              <>
               <button
                 type="button"
                 onClick={() => setLines([...lines, emptyLine("credit")])}
@@ -930,6 +1001,8 @@ export const JournalEntriesPage: React.FC = () => {
                 <span>دائن: {formatNumber(totalCredit)}</span>
                 <span>{isBalanced ? "متوازن" : "غير متوازن"}</span>
               </div>
+              </>
+              )}
 
             </form>
           </DialogBody>

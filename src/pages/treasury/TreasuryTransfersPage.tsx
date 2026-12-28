@@ -256,6 +256,12 @@ export const TreasuryTransfersPage: React.FC = () => {
         ),
       },
       {
+        id: "document_number",
+        header: "رقم المستند",
+        accessorFn: (t) => t.document_number ?? "",
+        cell: ({ row }) => <span className="font-mono">{row.original.document_number || "—"}</span>,
+      },
+      {
         id: "transfer_date",
         header: "التاريخ",
         accessorKey: "transfer_date",
@@ -555,6 +561,12 @@ export const TreasuryTransfersPage: React.FC = () => {
 
                   {/* Notes & Creator */}
                   <div className="space-y-1 text-[11px] border-t border-app-separator/60 pt-2 text-app-label-secondary">
+                    {t.document_number && (
+                      <div>
+                        <strong className="text-app-label-primary">رقم المستند:</strong>{" "}
+                        <span className="font-mono">{t.document_number}</span>
+                      </div>
+                    )}
                     {t.notes && (
                       <div className="line-clamp-2" title={t.notes}>
                         <strong className="text-app-label-primary">ملاحظات:</strong> {t.notes}
@@ -626,7 +638,7 @@ export const TreasuryTransfersPage: React.FC = () => {
             <Search className="absolute start-3 top-2.5 h-4 w-4 text-app-label-secondary" />
             <input
               type="text"
-              placeholder="ابحث برقم التحويل، الملاحظات…"
+              placeholder="ابحث برقم التحويل أو المستند أو الملاحظات…"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

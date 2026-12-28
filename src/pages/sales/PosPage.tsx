@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Archive, FileSpreadsheet, FileText, History, ShieldAlert, ShoppingCart, Store, Undo2 } from "lucide-react";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useActivePosShift, useCreditApprovals, usePosDailyReport, usePosShifts } from "../../hooks/useSales";
@@ -21,6 +21,7 @@ import { toast } from "../../stores/toastStore";
 import { useIsCompanyWide } from "../../hooks/useAccounting";
 import { useServerConfigStore } from "../../stores/serverConfigStore";
 import { PosUnitPicker } from "../../components/pos/PosUnitPicker";
+import { PosUnitField } from "../../components/pos/PosUnitField";
 
 const MANAGER_ROLES = ["owner", "admin", "store-manager", "unit_manager", "manager", "accounting-manager"];
 
@@ -75,6 +76,19 @@ export const PosPage: React.FC = () => {
   const isCompanyWide = useIsCompanyWide();
   const pinnedUnitId = useServerConfigStore((s) => s.operatingUnitId);
   const needsSellingUnit = isCompanyWide && !pinnedUnitId;
+
+  // The cart's prices, lots and treasury belong to the selling unit: the sale form below is keyed on it,
+  // and a quotation loaded for the previous unit must not refill the fresh form.
+  const [cartCount, setCartCount] = useState(0);
+  const formUnitRef = useRef(pinnedUnitId);
+  useEffect(() => {
+    if (formUnitRef.current === pinnedUnitId) return;
+    formUnitRef.current = pinnedUnitId;
+    setLoadedQuotation(null);
+    // The navbar switches units without asking, so say why the cart is empty.
+    if (cartCount > 0) toast.info("أُفرغت السلة لأن وحدة البيع تغيّرت.");
+    setCartCount(0);
+  }, [pinnedUnitId, cartCount]);
 
   const activeShift = ownShift ?? otherShifts.find((s) => s.id === joinedShiftId) ?? null;
   const isOwnShift = Boolean(ownShift);
@@ -223,8 +237,13 @@ export const PosPage: React.FC = () => {
 
       {activeTab === "new" && needsSellingUnit && <PosUnitPicker />}
       {activeTab === "new" && !needsSellingUnit && (
+        <PosUnitField unitId={(isCompanyWide && pinnedUnitId) || unit?.id} canSwitch={isCompanyWide} cartCount={cartCount} />
+      )}
+      {activeTab === "new" && !needsSellingUnit && (
         <NewSalePanel
-          loadedQuotation={loadedQuotation}
+          key={pinnedUnitId ?? "own-unit"}
+          loadedQuotation={formUnitRef.current === pinnedUnitId ? loadedQuotation : null}
+          onCartCountChange={setCartCount}
           onQuotationDone={() => setLoadedQuotation(null)}
           shiftLock={{
             enabled: shiftsEnabled,

@@ -19,7 +19,13 @@ export const recordSystemVersion = async (
   return response.data;
 };
 
-export const getBackendVersion = async (): Promise<{ backend_version: string }> => {
-  const response = await apiClient.get<{ backend_version: string }>("/system/version");
+export interface BackendVersion {
+  backend_version: string;
+  /** The server runs newer code than its database: update_backend.bat did not finish (absent on older servers). */
+  database_update_required?: boolean;
+}
+
+export const getBackendVersion = async (): Promise<BackendVersion> => {
+  const response = await apiClient.get<BackendVersion>("/system/version");
   return response.data;
 };
