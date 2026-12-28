@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   Layers,
   Filter,
+  PencilLine,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -45,6 +46,8 @@ import { useIsCompanyWide } from "../../hooks/useAccounting";
 import { useOperatingUnits } from "../../hooks/usePartners";
 import { DataTable, useDataTable } from "../../components/ui/DataTable";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { PayslipEditDialog } from "../../components/hr/PayslipEditDialog";
+import { usePermissions } from "../../hooks/usePermissions";
 import { usePayslipsColumns } from "../../components/table-columns/payslipsColumns";
 
 const STATUS_STYLE: Record<PayrollRun["status"], string> = {
@@ -96,10 +99,10 @@ function getNextMonth(p: string): string {
 const PayslipsTable: React.FC<{
   payslips: Payslip[];
   run: PayrollRun;
-  onError: (m: string) => void;
-}> = ({ payslips, run, onError }) => {
+}> = ({ payslips, run }) => {
   const [unitFilter, setUnitFilter] = useState<string>("all");
-  const columns = usePayslipsColumns({ run, onError });
+  const [editing, setEditing] = useState<Payslip | null>(null);
+  const columns = usePayslipsColumns({ run, onEdit: setEditing });
 
   const units = useMemo(() => {
     const set = new Set<string>();
@@ -156,6 +159,7 @@ const PayslipsTable: React.FC<{
       </DataTable.Header>
       <DataTable.Content emptyMessage="لا توجد قسائم رواتب مطابقة." emptyIcon={Banknote} />
       <DataTable.Pagination />
+      {editing && <PayslipEditDialog key={editing.id} payslip={editing} onClose={() => setEditing(null)} />}
     </DataTable>
   );
 };
@@ -198,6 +202,8 @@ export const PayrollPage: React.FC = () => {
   const [postingRun, setPostingRun] = useState<PayrollRun | null>(null);
   const [postTreasuryId, setPostTreasuryId] = useState("");
   const [recalcRun, setRecalcRun] = useState<PayrollRun | null>(null);
+  const [reopeningRun, setReopeningRun] = useState<PayrollRun | null>(null);
+  const { hasRole } = usePermissions();
   const [createPeriod, setCreatePeriod] = useState<string>(currentMonthStr);
 
   const { data: allRunsData, isLoading: isAllRunsLoading } = usePayrollRuns({ per_page: 50 });
@@ -303,6 +309,25 @@ export const PayrollPage: React.FC = () => {
     );
   };
 
+  // User note (Dec 26, 2026): a run not yet on the ledger goes back to review for editing. HR may pull
+  // back its own submission; once accounting approved it, only accounting may (as on the server).
+  const canReopen = (run: PayrollRun) =>
+    run.status === "pending_approval"
+      ? hasRole(["owner", "accounting-manager", "hr-manager"])
+      : (run.status === "approved" || run.status === "paid") && hasRole(["owner", "accounting-manager"]);
+
+  const reopenRun = () => {
+    if (!reopeningRun) return;
+    setError(null);
+    actionMutation.mutate(
+      { id: reopeningRun.id, action: "reopen" },
+      {
+        onError: (err) => fail(err, "تعذرت إعادة المسير للتعديل."),
+        onSettled: () => setReopeningRun(null),
+      },
+    );
+  };
+
   const recalculateRun = () => {
     if (!recalcRun) return;
     const run = recalcRun;
@@ -323,15 +348,15 @@ export const PayrollPage: React.FC = () => {
   // deductions) are rebuilt from their sources.
   const manualDeductionCount = useMemo(() => {
     if (!recalcRun || recalcRun.id !== activeRun?.id) return null;
-    return (payslips ?? []).filter((p) => (p.deductions ?? []).some((d) => !isLockedDeduction(d))).length;
+    return (payslips ?? []).filter((p) => (p.deductions ?? []).some((d) => !isLockedDeduction(d)) || p.manual_edit).length;
   }, [recalcRun, activeRun, payslips]);
 
   const recalcMessage = recalcRun
     ? [
         `إعادة احتساب مسير ${recalcRun.period} تحذف جميع القسائم الحالية وتبنيها من جديد على الأجور المحدّثة.`,
-        "تُحذف معها جميع الاستقطاعات المُدخلة يدوياً على القسائم؛ أعد إدخالها بعد الاحتساب. أما البدلات والاستقطاعات الثابتة والمكافآت والجزاءات المعتمدة فتُعاد من مصادرها، واسترداد السلف يُعاد احتسابه آلياً من جداول أقساطها.",
+        "تُحذف معها جميع التعديلات والاستقطاعات المُدخلة يدوياً على القسائم؛ أعد إدخالها بعد الاحتساب. أما البدلات والاستقطاعات الثابتة والمكافآت والجزاءات المعتمدة فتُعاد من مصادرها، واسترداد السلف يُعاد احتسابه آلياً من جداول أقساطها.",
         manualDeductionCount
-          ? `عدد القسائم التي عليها استقطاعات: ${manualDeductionCount}.`
+          ? `عدد القسائم المعدّلة يدوياً: ${manualDeductionCount}.`
           : "",
       ]
         .filter(Boolean)
@@ -616,6 +641,18 @@ export const PayrollPage: React.FC = () => {
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2">
+                {canReopen(activeRun) && (
+                  <button
+                    type="button"
+                    onClick={() => setReopeningRun(activeRun)}
+                    disabled={actionMutation.isPending}
+                    className="flex items-center gap-1.5 rounded-xl border border-app-accent px-4 py-2.5 text-xs font-bold text-app-accent hover:bg-app-accent/10 disabled:opacity-50"
+                  >
+                    <PencilLine className="w-4 h-4" />
+                    إعادة للتعديل
+                  </button>
+                )}
                 {nextActionFor(activeRun) && (
                   <button
                     onClick={() => act(activeRun)}
@@ -626,6 +663,7 @@ export const PayrollPage: React.FC = () => {
                     {nextActionFor(activeRun)?.label}
                   </button>
                 )}
+                </div>
               </div>
 
               {activeRun.status === "calculated" && activeRun.needs_recalculation && (
@@ -633,7 +671,7 @@ export const PayrollPage: React.FC = () => {
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span>
                     سُجّل تغيير أجر أو بدل أو استقطاع ثابت، أو اعتماد مكافأة أو جزاء أو حذفه، أو صرف سلفة أو سداد نقدي لقسط، أو تعديل وردية أو نقل موظف إلى وردية أخرى أو تغيير إعدادات العمل الإضافي، يمس شهر {activeRun.period} بعد احتساب هذا المسير، فالقسائم الحالية لا تعكسه.
-                    لا يمكن إرساله للاعتماد حتى يُعاد احتسابه. إعادة الاحتساب تحذف الاستقطاعات المُدخلة يدوياً على القسائم،
+                    لا يمكن إرساله للاعتماد حتى يُعاد احتسابه. إعادة الاحتساب تحذف التعديلات المُدخلة يدوياً على القسائم،
                     فأدخلها بعد الاحتساب لا قبله.
                   </span>
                 </div>
@@ -869,7 +907,7 @@ export const PayrollPage: React.FC = () => {
                     جارٍ تحميل قسائم الرواتب…
                   </div>
                 ) : payslips && payslips.length > 0 ? (
-                  <PayslipsTable payslips={payslips} run={activeRun} onError={setError} />
+                  <PayslipsTable payslips={payslips} run={activeRun} />
                 ) : (
                   <div className="rounded-2xl border border-app-separator bg-app-bg-primary p-8 text-center text-xs text-app-label-tertiary">
                     لم تُحتسب قسائم الرواتب بعد. اضغط على زر "احتساب المسير" أعلاه لتوليد القسائم آلياً.
@@ -1078,6 +1116,17 @@ export const PayrollPage: React.FC = () => {
         title={recalcRun ? `إعادة احتساب مسير ${recalcRun.period}` : ""}
         message={recalcMessage}
         confirmText="إعادة الاحتساب"
+        variant="warning"
+        isLoading={actionMutation.isPending}
+      />
+
+      <ConfirmDialog
+        isOpen={reopeningRun !== null}
+        onClose={() => setReopeningRun(null)}
+        onConfirm={reopenRun}
+        title={reopeningRun ? `إعادة مسير ${reopeningRun.period} للتعديل` : ""}
+        message="يعود المسير إلى مرحلة المراجعة لتعديل القسائم، وتبقى القسائم الحالية كما هي. بعد التعديل يُرسل ويُعتمد من جديد."
+        confirmText="إعادة للتعديل"
         variant="warning"
         isLoading={actionMutation.isPending}
       />

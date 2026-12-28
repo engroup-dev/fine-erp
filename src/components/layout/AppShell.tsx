@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Sidebar from "./Sidebar/Sidebar";
 import Navbar from "./Navbar/Navbar";
 import { ServerConnectionBanner } from "./ServerConnectionBanner";
+import { DatabaseUpdateBanner } from "./DatabaseUpdateBanner";
 import { ConflictModal } from "../ui/ConflictModal";
 import { ToastContainer } from "../ui/Toast";
 import { useSidebarCollapsed } from "../../hooks/useSidebarCollapsed";
@@ -63,6 +64,7 @@ const AppShell = ({ children }: AppShellProps) => {
   return (
     <div className="flex h-[100dvh] flex-col bg-app-bg-secondary" dir="rtl" lang="ar">
       <ServerConnectionBanner />
+      <DatabaseUpdateBanner />
 
       <div className="flex min-w-0 min-h-0 flex-1">
         <Sidebar

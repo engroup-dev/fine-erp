@@ -28,6 +28,8 @@ module.exports = {
             info: "var(--app-status-info)",
             orange: "var(--app-status-orange)",
             yellow: "var(--app-status-yellow)",
+            // Same colour under the name most components use.
+            warning: "var(--app-status-yellow)",
           },
           fill: {
             f1: "var(--app-fill-f1)",

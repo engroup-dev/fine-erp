@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   hrApi,
-  type Deduction,
+  type PayslipEditPayload,
   type AttendanceStatus,
   type LeaveType,
   type HrSettings,
@@ -128,16 +128,15 @@ export function usePayrollAction() {
       cashAccountId,
     }: {
       id: string;
-      action: "calculate" | "submit" | "approve" | "mark-paid" | "post";
+      action: "calculate" | "submit" | "approve" | "mark-paid" | "post" | "reopen";
       cashAccountId?: string;
     }) => hrApi.payrollAction(id, action, cashAccountId ? { cash_account_id: cashAccountId } : undefined),
   );
 }
 
-export function useSetDeductions() {
-  return usePayrollMutation(
-    ({ payslipId, deductions }: { payslipId: string; deductions: Deduction[] }) =>
-      hrApi.setDeductions(payslipId, deductions),
+export function useUpdatePayslip() {
+  return usePayrollMutation(({ payslipId, ...payload }: { payslipId: string } & PayslipEditPayload) =>
+    hrApi.updatePayslip(payslipId, payload),
   );
 }
 
